@@ -6,64 +6,156 @@
     <title>🎄 Dashboard Lotería - Alex</title>
     <style>
         :root {
-            --bg-color: #1a1a1a;
-            --card-bg: #2d2d2d;
-            --text-color: #e0e0e0;
-            --success-color: #00c851;
+            --bg-gradient: linear-gradient(135deg, #4a0000 0%, #1a0505 100%);
+            --card-glass: rgba(20, 20, 20, 0.6);
+            --text-color: #f0f0f0;
+            --accent-red: #ff1a1a;
+            --success-green: #00e676;
             --gold: #ffd700;
+            --gold-glow: 0 0 15px rgba(255, 215, 0, 0.5);
         }
+
         body {
             font-family: 'Segoe UI', sans-serif;
-            background-color: var(--bg-color);
+            background: var(--bg-gradient);
             color: var(--text-color);
-            margin: 0; padding: 20px;
+            margin: 0; padding: 40px 20px; /* Más padding para no tapar luces */
             display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
         }
-        header {
-            text-align: center; margin-bottom: 30px;
-            border-bottom: 2px solid #e50914; padding-bottom: 10px;
-            width: 100%; max-width: 800px;
+
+        /* --- 1. NIEVE (Snowfall) --- */
+        .snowflake {
+            position: fixed;
+            top: -10px;
+            color: #fff;
+            font-size: 1em;
+            font-family: Arial;
+            text-shadow: 0 0 1px #000;
+            user-select: none;
+            z-index: 1;
+            pointer-events: none; /* Click a través de la nieve */
+            animation-name: fall;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
         }
-        h1 { margin: 0; font-size: 2rem; }
-        .dashboard-summary {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 15px; width: 100%; max-width: 800px; margin-bottom: 30px;
+
+        @keyframes fall {
+            0% { transform: translateY(0vh) rotate(0deg); opacity: 0.8; }
+            100% { transform: translateY(110vh) rotate(360deg); opacity: 0.2; }
         }
-        .card {
-            background-color: var(--card-bg); padding: 15px;
-            border-radius: 10px; text-align: center;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+
+        /* --- 2. MARCO DE LUCES (Border Lights) --- */
+        .lights-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
         }
-        .card h3 { margin: 0 0 5px 0; font-size: 0.9rem; text-transform: uppercase; color: #888; }
-        .card .value { font-size: 1.8rem; font-weight: bold; }
-        .card.winner { border: 2px solid var(--gold); background: rgba(255, 215, 0, 0.1); }
         
-        .tickets-container {
-            width: 100%; max-width: 800px;
-            background-color: var(--card-bg); border-radius: 10px; overflow: hidden;
+        .light-bulb {
+            position: absolute;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: #444;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            animation: flash 2s infinite alternate;
         }
+        
+        @keyframes flash {
+            0% { opacity: 0.4; transform: scale(0.9); box-shadow: 0 0 0 transparent; }
+            100% { opacity: 1; transform: scale(1.2); }
+        }
+
+        /* --- 3. ARBOL DE NAVIDAD CSS --- */
+        .tree-wrapper {
+            position: relative;
+            width: 80px; height: 100px;
+            margin-bottom: 10px;
+            z-index: 10;
+            display: flex; flex-direction: column; align-items: center;
+            filter: drop-shadow(0 0 10px rgba(0, 255, 0, 0.3));
+        }
+        
+        .tree-part {
+            width: 0; height: 0;
+            border-left: 25px solid transparent;
+            border-right: 25px solid transparent;
+            border-bottom: 30px solid #0f6b36;
+            margin-bottom: -15px;
+            animation: tree-glow 3s infinite alternate;
+        }
+        .tree-part:nth-child(2) { border-bottom-color: #148f48; border-left-width: 35px; border-right-width: 35px; border-bottom-width: 40px; z-index: 2; }
+        .tree-part:nth-child(3) { border-bottom-color: #19b35a; border-left-width: 45px; border-right-width: 45px; border-bottom-width: 50px; z-index: 1; }
+        
+        .star {
+            font-size: 25px; color: var(--gold);
+            margin-bottom: -8px; z-index: 4;
+            animation: spin-star 3s infinite ease-in-out;
+            text-shadow: 0 0 10px var(--gold);
+        }
+
+        @keyframes tree-glow { 0% { filter: brightness(1); } 100% { filter: brightness(1.3); } }
+        @keyframes spin-star { 0% { transform: scale(1); } 50% { transform: scale(1.3) rotate(15deg); } 100% { transform: scale(1); } }
+
+
+        /* --- ESTILOS GENERALES (Mantenidos) --- */
+        header {
+            text-align: center; margin-bottom: 30px; z-index: 5;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        h1 { margin: 0; font-size: 2.2rem; font-family: 'Georgia', serif; }
+
+        .card, .tickets-container {
+            background-color: var(--card-glass);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            z-index: 5;
+            position: relative;
+        }
+
+        .dashboard-summary {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 20px; width: 100%; max-width: 800px; margin-bottom: 30px;
+        }
+        
+        .card { padding: 20px; text-align: center; }
+        .card h3 { margin: 0 0 5px 0; font-size: 0.8rem; text-transform: uppercase; color: #ccc; }
+        .card .value { font-size: 1.8rem; font-weight: bold; }
+        .card.winner { border: 1px solid var(--gold); background: rgba(255, 215, 0, 0.15); box-shadow: var(--gold-glow); }
+        
+        .tickets-container { width: 100%; max-width: 800px; overflow: hidden; }
         table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #444; }
-        th { background-color: #333; color: var(--gold); font-size: 0.8rem; text-transform: uppercase; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        th { background-color: rgba(0,0,0,0.3); color: var(--gold); font-size: 0.8rem; text-transform: uppercase; }
         tr:last-child td { border-bottom: none; }
-        .ticket-number { font-family: monospace; font-weight: bold; font-size: 1.1rem; }
-        .prize-amount { color: var(--success-color); font-weight: bold; }
-        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
-        .status-pending { background-color: #444; color: #aaa; }
-        .status-won { background-color: var(--success-color); color: #fff; animation: pulse 2s infinite; }
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(0, 200, 81, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(0, 200, 81, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(0, 200, 81, 0); }
-        }
-        #last-update { font-size: 0.8rem; color: #666; margin-top: 20px; }
+        
+        .ticket-number { font-family: monospace; font-weight: bold; font-size: 1.2rem; }
+        .status-badge { padding: 5px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; }
+        .status-pending { background: rgba(255,255,255,0.1); color: #aaa; }
+        .status-won { background: var(--success-green); color: #003b00; box-shadow: 0 0 10px var(--success-green); animation: pulse-gold 1s infinite; }
+
+        #last-update { font-size: 0.8rem; color: rgba(255,255,255,0.6); margin-top: 30px; z-index: 5; }
     </style>
 </head>
 <body>
 
+    <div class="lights-container" id="lights-container"></div>
+
+    <div class="tree-wrapper">
+        <div class="star">🌟</div>
+        <div class="tree-part"></div>
+        <div class="tree-part"></div>
+        <div class="tree-part"></div>
+    </div>
+
     <header>
-        <h1>🎄 Sorteo Navidad 2025</h1>
-        <div style="color: #888; font-size: 0.9rem;">Panel en tiempo real</div>
+        <h1>Sorteo Navidad 2025</h1>
+        <div style="color: #ccc; font-size: 0.9rem;">Panel de Control de Alex</div>
     </header>
 
     <div class="dashboard-summary">
@@ -95,17 +187,17 @@
         </table>
     </div>
 
-    <div id="last-update">Conectando...</div>
+    <div id="last-update">Cargando...</div>
 
 <script>
     // ---------------------------------------------------------
-    // 1. TUS NÚMEROS (YA CONFIGURADOS)
+    // 1. TUS NÚMEROS
     // ---------------------------------------------------------
     const misDecimos = [
         { numero: 43434, jugado: 20 },
         { numero: 79822, jugado: 20 },
         { numero: 86148, jugado: 20 },
-        { numero: 43061, jugado: 20 },
+        { numero: 43061, jugado: 80 },
         { numero: 44034, jugado: 20 },
         { numero: 56935, jugado: 20 },
         { numero: 52143, jugado: 20 },
@@ -115,42 +207,77 @@
     ];
 
     // ---------------------------------------------------------
-    // 2. ZONA DE EDICIÓN PARA MAÑANA (EL DÍA D)
+    // 2. CONFIGURACIÓN API
     // ---------------------------------------------------------
-    
-    // !!! CAMBIAR A 'false' MAÑANA POR LA MAÑANA !!!
+    // !!! CAMBIAR A 'false' MAÑANA !!!
     const MOCK_MODE = true; 
-
-    // !!! PEGAR AQUÍ LA URL DE LA API QUE ENCUENTRES (El País, El Mundo, etc) !!!
     let API_URL = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=resumen'; 
 
 
+    // --- FUNCIÓN 1: CREAR NIEVE ---
+    function createSnow() {
+        const body = document.body;
+        const count = 30; // Número de copos
+        for (let i = 0; i < count; i++) {
+            const flake = document.createElement('div');
+            flake.classList.add('snowflake');
+            flake.innerHTML = '❄';
+            flake.style.left = Math.random() * 100 + 'vw';
+            flake.style.animationDuration = (Math.random() * 3 + 2) + 's'; // Entre 2 y 5 seg
+            flake.style.opacity = Math.random();
+            flake.style.fontSize = (Math.random() * 10 + 10) + 'px';
+            flake.style.animationDelay = Math.random() * 5 + 's';
+            body.appendChild(flake);
+        }
+    }
+
+    // --- FUNCIÓN 2: CREAR LUCES EN LOS BORDES ---
+    function createLights() {
+        const container = document.getElementById('lights-container');
+        const colors = ['#ff0000', '#ffd700', '#00ff00', '#00ffff', '#ff00ff'];
+        const spacing = 30; // Espacio entre luces
+        
+        // Función auxiliar para poner una luz
+        function addLight(x, y, colorDelay) {
+            const light = document.createElement('div');
+            light.classList.add('light-bulb');
+            light.style.left = x;
+            light.style.top = y;
+            light.style.background = colors[Math.floor(Math.random() * colors.length)];
+            light.style.boxShadow = `0 0 10px ${light.style.background}`;
+            light.style.animationDelay = (Math.random() * 1) + 's';
+            container.appendChild(light);
+        }
+
+        // Arriba y Abajo
+        for (let i = 10; i < window.innerWidth; i += spacing) {
+            addLight(i + 'px', '5px'); // Top
+            addLight(i + 'px', (window.innerHeight - 15) + 'px'); // Bottom
+        }
+        // Izquierda y Derecha
+        for (let i = 10; i < window.innerHeight; i += spacing) {
+            addLight('5px', i + 'px'); // Left
+            addLight((window.innerWidth - 15) + 'px', i + 'px'); // Right
+        }
+    }
+
+    // --- LOGICA DE LOTERIA ---
     async function fetchResults() {
         try {
             let data;
-            
             if (MOCK_MODE) {
-                data = { 43434: 100, 56935: 0 }; // Simulacro simple
+                data = { 43061: 400000, 43434: 100, 56935: 0 }; 
             } else {
-                // Truco: Añadimos tiempo para evitar que el navegador guarde caché vieja
                 const response = await fetch(`${API_URL}&_=${new Date().getTime()}`);
                 const text = await response.text();
-
-                // !!! OJO AQUÍ !!! 
-                // Algunas APIs devuelven "busqueda={...}". Esto lo limpia.
-                // Si la API devuelve JSON puro directo, esto no rompe nada.
                 const jsonLimpio = text.replace(/^busqueda=/, '').replace(/^premios=/, '');
                 data = JSON.parse(jsonLimpio);
             }
-
             processData(data);
-            
-            const now = new Date();
-            document.getElementById('last-update').innerText = `Actualizado: ${now.toLocaleTimeString()}`;
-
+            document.getElementById('last-update').innerText = `Actualizado: ${new Date().toLocaleTimeString()}`;
         } catch (error) {
             console.error(error);
-            document.getElementById('last-update').innerText = "⚠️ Error conectando con API oficial";
+            document.getElementById('last-update').innerHTML = "⚠️ Reintentando conexión...";
         }
     }
 
@@ -161,16 +288,8 @@
         tbody.innerHTML = ''; 
 
         misDecimos.forEach(ticket => {
-            const numStr = ticket.numero.toString().padStart(5, '0'); // Rellena con ceros (ej: 5 -> 00005)
-            
-            // -------------------------------------------------
-            // !!! REVISAR MAÑANA SI NO SALEN DATOS !!!
-            // Aquí asumimos que la API devuelve: { "12345": 100, "55555": 0 }
-            // Si la API es compleja (ej: data.lista[...]), habrá que cambiar esta línea:
+            const numStr = ticket.numero.toString().padStart(5, '0'); 
             const premioPorDecimo = apiData[parseInt(numStr)] || 0; 
-            // -------------------------------------------------
-
-            // Calculamos tu parte proporcional
             const miPremio = (premioPorDecimo / 20) * ticket.jugado;
 
             totalJugado += ticket.jugado;
@@ -179,13 +298,17 @@
             const tr = document.createElement('tr');
             const haGanado = miPremio > 0;
             
+            if (haGanado) tr.style.background = "rgba(255, 215, 0, 0.1)";
+
             tr.innerHTML = `
-                <td class="ticket-number">${numStr}</td>
+                <td class="ticket-number" style="${haGanado ? 'color: var(--gold)' : ''}">${numStr}</td>
                 <td>${ticket.jugado} €</td>
                 <td><span class="${haGanado ? 'status-badge status-won' : 'status-badge status-pending'}">
                     ${haGanado ? '¡PREMIO!' : 'Pendiente'}
                 </span></td>
-                <td class="prize-amount">${haGanado ? miPremio.toLocaleString() : '0'} €</td>
+                <td style="${haGanado ? 'color: var(--success-green); font-weight:bold' : ''}">
+                    ${haGanado ? miPremio.toLocaleString() + ' €' : '-'}
+                </td>
             `;
             tbody.appendChild(tr);
         });
@@ -196,12 +319,28 @@
         const balance = totalGanado - totalJugado;
         const balanceEl = document.getElementById('balance');
         balanceEl.innerText = `${balance > 0 ? '+' : ''}${balance.toLocaleString()}€`;
-        balanceEl.style.color = balance >= 0 ? 'var(--success-color)' : '#ff4444';
+        
+        if (balance > 0) {
+            balanceEl.style.color = 'var(--gold)';
+            balanceEl.style.textShadow = 'var(--gold-glow)';
+        } else if (balance < 0) {
+             balanceEl.style.color = '#ff6666';
+        } else {
+             balanceEl.style.color = '#fff';
+        }
     }
 
-    // Arrancamos
+    // INIT
+    createSnow();
+    createLights(); // Generar luces
     fetchResults();
-    setInterval(fetchResults, 60000); // Refresca cada 60 seg
+    setInterval(fetchResults, 60000); 
+
+    // Recalcular luces si cambian tamaño ventana
+    window.addEventListener('resize', () => {
+        document.getElementById('lights-container').innerHTML = '';
+        createLights();
+    });
 </script>
 </body>
 </html>
