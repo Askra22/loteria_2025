@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 Dashboard Lotería - Alex</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+            --text-color: #e0e0e0;
+            --success-color: #00c851;
+            --gold: #ffd700;
+        }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        header {
+            text-align: center; margin-bottom: 30px;
+            border-bottom: 2px solid #e50914; padding-bottom: 10px;
+            width: 100%; max-width: 800px;
+        }
+        h1 { margin: 0; font-size: 2rem; }
+        .dashboard-summary {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px; width: 100%; max-width: 800px; margin-bottom: 30px;
+        }
+        .card {
+            background-color: var(--card-bg); padding: 15px;
+            border-radius: 10px; text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .card h3 { margin: 0 0 5px 0; font-size: 0.9rem; text-transform: uppercase; color: #888; }
+        .card .value { font-size: 1.8rem; font-weight: bold; }
+        .card.winner { border: 2px solid var(--gold); background: rgba(255, 215, 0, 0.1); }
+        
+        .tickets-container {
+            width: 100%; max-width: 800px;
+            background-color: var(--card-bg); border-radius: 10px; overflow: hidden;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #444; }
+        th { background-color: #333; color: var(--gold); font-size: 0.8rem; text-transform: uppercase; }
+        tr:last-child td { border-bottom: none; }
+        .ticket-number { font-family: monospace; font-weight: bold; font-size: 1.1rem; }
+        .prize-amount { color: var(--success-color); font-weight: bold; }
+        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+        .status-pending { background-color: #444; color: #aaa; }
+        .status-won { background-color: var(--success-color); color: #fff; animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 200, 81, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 200, 81, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 200, 81, 0); }
+        }
+        #last-update { font-size: 0.8rem; color: #666; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🎄 Sorteo Navidad 2025</h1>
+        <div style="color: #888; font-size: 0.9rem;">Panel en tiempo real</div>
+    </header>
+
+    <div class="dashboard-summary">
+        <div class="card">
+            <h3>Jugado</h3>
+            <div class="value" id="total-spent">0€</div>
+        </div>
+        <div class="card winner">
+            <h3>Ganado</h3>
+            <div class="value" id="total-won" style="color: var(--gold)">0€</div>
+        </div>
+        <div class="card">
+            <h3>Balance</h3>
+            <div class="value" id="balance">0€</div>
+        </div>
+    </div>
+
+    <div class="tickets-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Número</th>
+                    <th>€ Jugado</th>
+                    <th>Estado</th>
+                    <th>Premio</th>
+                </tr>
+            </thead>
+            <tbody id="ticket-list"></tbody>
+        </table>
+    </div>
+
+    <div id="last-update">Conectando...</div>
+
+<script>
+    // ---------------------------------------------------------
+    // 1. TUS NÚMEROS (YA CONFIGURADOS)
+    // ---------------------------------------------------------
+    const misDecimos = [
+        { numero: 43434, jugado: 20 },
+        { numero: 79822, jugado: 20 },
+        { numero: 86148, jugado: 20 },
+        { numero: 43061, jugado: 20 },
+        { numero: 44034, jugado: 20 },
+        { numero: 56935, jugado: 20 },
+        { numero: 52143, jugado: 20 },
+        { numero: 51877, jugado: 20 },
+        { numero: 96852, jugado: 20 },
+        { numero: 95223, jugado: 10 }
+    ];
+
+    // ---------------------------------------------------------
+    // 2. ZONA DE EDICIÓN PARA MAÑANA (EL DÍA D)
+    // ---------------------------------------------------------
+    
+    // !!! CAMBIAR A 'false' MAÑANA POR LA MAÑANA !!!
+    const MOCK_MODE = true; 
+
+    // !!! PEGAR AQUÍ LA URL DE LA API QUE ENCUENTRES (El País, El Mundo, etc) !!!
+    let API_URL = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=resumen'; 
+
+
+    async function fetchResults() {
+        try {
+            let data;
+            
+            if (MOCK_MODE) {
+                data = { 43434: 100, 56935: 0 }; // Simulacro simple
+            } else {
+                // Truco: Añadimos tiempo para evitar que el navegador guarde caché vieja
+                const response = await fetch(`${API_URL}&_=${new Date().getTime()}`);
+                const text = await response.text();
+
+                // !!! OJO AQUÍ !!! 
+                // Algunas APIs devuelven "busqueda={...}". Esto lo limpia.
+                // Si la API devuelve JSON puro directo, esto no rompe nada.
+                const jsonLimpio = text.replace(/^busqueda=/, '').replace(/^premios=/, '');
+                data = JSON.parse(jsonLimpio);
+            }
+
+            processData(data);
+            
+            const now = new Date();
+            document.getElementById('last-update').innerText = `Actualizado: ${now.toLocaleTimeString()}`;
+
+        } catch (error) {
+            console.error(error);
+            document.getElementById('last-update').innerText = "⚠️ Error conectando con API oficial";
+        }
+    }
+
+    function processData(apiData) {
+        let totalJugado = 0;
+        let totalGanado = 0;
+        const tbody = document.getElementById('ticket-list');
+        tbody.innerHTML = ''; 
+
+        misDecimos.forEach(ticket => {
+            const numStr = ticket.numero.toString().padStart(5, '0'); // Rellena con ceros (ej: 5 -> 00005)
+            
+            // -------------------------------------------------
+            // !!! REVISAR MAÑANA SI NO SALEN DATOS !!!
+            // Aquí asumimos que la API devuelve: { "12345": 100, "55555": 0 }
+            // Si la API es compleja (ej: data.lista[...]), habrá que cambiar esta línea:
+            const premioPorDecimo = apiData[parseInt(numStr)] || 0; 
+            // -------------------------------------------------
+
+            // Calculamos tu parte proporcional
+            const miPremio = (premioPorDecimo / 20) * ticket.jugado;
+
+            totalJugado += ticket.jugado;
+            totalGanado += miPremio;
+
+            const tr = document.createElement('tr');
+            const haGanado = miPremio > 0;
+            
+            tr.innerHTML = `
+                <td class="ticket-number">${numStr}</td>
+                <td>${ticket.jugado} €</td>
+                <td><span class="${haGanado ? 'status-badge status-won' : 'status-badge status-pending'}">
+                    ${haGanado ? '¡PREMIO!' : 'Pendiente'}
+                </span></td>
+                <td class="prize-amount">${haGanado ? miPremio.toLocaleString() : '0'} €</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.getElementById('total-spent').innerText = `${totalJugado}€`;
+        document.getElementById('total-won').innerText = `${totalGanado.toLocaleString()}€`;
+        
+        const balance = totalGanado - totalJugado;
+        const balanceEl = document.getElementById('balance');
+        balanceEl.innerText = `${balance > 0 ? '+' : ''}${balance.toLocaleString()}€`;
+        balanceEl.style.color = balance >= 0 ? 'var(--success-color)' : '#ff4444';
+    }
+
+    // Arrancamos
+    fetchResults();
+    setInterval(fetchResults, 60000); // Refresca cada 60 seg
+</script>
+</body>
+</html>
