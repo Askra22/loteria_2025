@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>🎄 Lotería - Alex</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎄 Lotería Navidad</title>
 
 <style>
 :root{
@@ -19,9 +19,7 @@ body{
     background:var(--bg);color:#fff;
     display:flex;flex-direction:column;align-items:center;
 }
-header{text-align:center;margin-bottom:20px}
-h1{margin:0;font-size:1.5rem;color:var(--gold)}
-
+h1{margin:0 0 15px;color:var(--gold)}
 .summary{
     display:grid;grid-template-columns:repeat(3,1fr);
     gap:8px;width:100%;max-width:600px;margin-bottom:20px
@@ -30,7 +28,7 @@ h1{margin:0;font-size:1.5rem;color:var(--gold)}
     background:var(--glass);border-radius:10px;
     padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
 }
-.card span{font-size:.7rem;color:#aaa;text-transform:uppercase}
+.card span{font-size:.7rem;color:#aaa}
 .card strong{font-size:1.1rem}
 
 .table-wrap{
@@ -56,10 +54,7 @@ tr:last-child td{border:none}
 
 <body>
 
-<header>
-    <h1>🎄 Sorteo Navidad</h1>
-    <div style="color:var(--gold);font-size:.8rem">EL GORDO TERMINÓ EN 2</div>
-</header>
+<h1>🎄 Sorteo Navidad</h1>
 
 <div class="summary">
     <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
@@ -70,7 +65,7 @@ tr:last-child td{border:none}
 <div class="table-wrap">
 <table>
 <thead>
-<tr><th>Nº</th><th>Jugado</th><th>Estado</th><th style="text-align:right">Premio</th></tr>
+<tr><th>Nº</th><th>Jugado</th><th>Premio</th><th style="text-align:right">€</th></tr>
 </thead>
 <tbody id="list"></tbody>
 </table>
@@ -79,9 +74,8 @@ tr:last-child td{border:none}
 <div id="status">Conectando…</div>
 
 <script>
-// ================= CONFIG =================
+// ================= DATOS =================
 const API = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
-const TERMINACIONES_REINTEGRO = [2]; // añade más si quieres
 
 const misDecimos = [
     {numero:43434,jugado:20},
@@ -96,39 +90,49 @@ const misDecimos = [
     {numero:95223,jugado:10}
 ];
 
-// ================= LOGIC =================
+// ================= MAPA PREMIOS =================
+function nombrePremio(p){
+    switch(p){
+        case 400000: return 'EL GORDO';
+        case 125000: return '2º PREMIO';
+        case 50000:  return '3º PREMIO';
+        case 20000:  return '4º PREMIO';
+        case 6000:   return '5º PREMIO';
+        case 1000:   return 'PEDREA';
+        case 100:    return 'APROXIMACIÓN';
+        case 20:     return 'REINTEGRO';
+        default:     return 'PREMIO';
+    }
+}
+
+// ================= LÓGICA =================
 async function checkLottery(){
     let totalJugado=0,totalGanado=0;
     const tbody=document.getElementById('list');
 
-    const requests = misDecimos.map(async d=>{
-        const numStr=d.numero.toString().padStart(5,'0');
-        const last=parseInt(numStr.at(-1));
-        let premio=0;
+    const tasks = misDecimos.map(async d=>{
+        const num=d.numero.toString().padStart(5,'0');
+        let premioDecimo=0;
 
         try{
-            const res=await fetch(`${API}${numStr}&_=${Date.now()}`);
-            let txt=await res.text();
-            if(txt.startsWith('busqueda(')) txt=txt.slice(9,-1);
-            const data=JSON.parse(txt);
-            premio=parseInt(data?.premio)||0;
+            const r=await fetch(`${API}${num}&_=${Date.now()}`);
+            let t=await r.text();
+            if(t.startsWith('busqueda(')) t=t.slice(9,-1);
+            const data=JSON.parse(t);
+            premioDecimo=parseInt(data?.premio)||0;
         }catch{}
 
-        if(premio===0 && TERMINACIONES_REINTEGRO.includes(last)){
-            premio=20;
-        }
-
-        const ganado=(premio/20)*d.jugado;
+        const ganado=(premioDecimo/20)*d.jugado;
         totalJugado+=d.jugado;
         totalGanado+=ganado;
 
         const win=ganado>0;
         return `
         <tr style="${win?'background:rgba(255,215,0,.12)':''}">
-            <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${numStr}</td>
+            <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${num}</td>
             <td>${d.jugado}€</td>
             <td><span class="badge ${win?'won':'pend'}">
-                ${win?(premio===20?'REINTEGRO':'PREMIO'):'—'}
+                ${win?nombrePremio(premioDecimo):'—'}
             </span></td>
             <td style="text-align:right;color:${win?'var(--ok)':'#999'}">
                 ${win?ganado.toLocaleString()+'€':'-'}
@@ -136,20 +140,18 @@ async function checkLottery(){
         </tr>`;
     });
 
-    const rows=await Promise.all(requests);
-    tbody.innerHTML=rows.join('');
+    tbody.innerHTML=(await Promise.all(tasks)).join('');
 
     spent.innerText=totalJugado+'€';
     won.innerText=totalGanado.toLocaleString()+'€';
 
     const bal=totalGanado-totalJugado;
-    balEl.innerText=(bal>=0?'+':'')+bal.toLocaleString()+'€';
-    balEl.style.color=bal>=0?'var(--gold)':'#ff6666';
+    bal.innerText=(bal>=0?'+':'')+bal.toLocaleString()+'€';
+    bal.style.color=bal>=0?'var(--gold)':'#ff6666';
 
     status.innerText='Actualizado: '+new Date().toLocaleTimeString();
 }
 
-// ================= START =================
 checkLottery();
 setInterval(checkLottery,60000);
 </script>
