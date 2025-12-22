@@ -7,47 +7,44 @@
 
 <style>
 :root{
-    --bg:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
-    --glass:rgba(0,0,0,.85);
-    --gold:#ffcc00;
-    --ok:#00ff88;
+ --bg:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+ --glass:rgba(0,0,0,.85);
+ --gold:#ffcc00;
+ --ok:#00ff88;
 }
 *{box-sizing:border-box}
 body{
-    margin:0;padding:20px 10px;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    background:var(--bg);color:#fff;
-    display:flex;flex-direction:column;align-items:center;
+ margin:0;padding:20px 10px;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+ background:var(--bg);color:#fff;
+ display:flex;flex-direction:column;align-items:center;
 }
 h1{margin:0 0 15px;color:var(--gold)}
 .summary{
-    display:grid;grid-template-columns:repeat(3,1fr);
-    gap:8px;width:100%;max-width:600px;margin-bottom:20px
+ display:grid;grid-template-columns:repeat(3,1fr);
+ gap:8px;width:100%;max-width:600px;margin-bottom:20px
 }
 .card{
-    background:var(--glass);border-radius:10px;
-    padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
+ background:var(--glass);border-radius:10px;
+ padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
 }
 .card span{font-size:.7rem;color:#aaa}
 .card strong{font-size:1.1rem}
-
 .table-wrap{
-    width:100%;max-width:600px;
-    background:var(--glass);border-radius:12px;
-    overflow:hidden;border:1px solid rgba(255,255,255,.1)
+ width:100%;max-width:600px;
+ background:var(--glass);border-radius:12px;
+ overflow:hidden;border:1px solid rgba(255,255,255,.1)
 }
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th{padding:10px;font-size:.7rem;color:var(--gold);background:rgba(255,255,255,.1)}
 td{padding:10px;border-bottom:1px solid rgba(255,255,255,.05)}
 tr:last-child td{border:none}
-
 .badge{
-    padding:3px 8px;border-radius:10px;
-    font-size:.65rem;font-weight:bold
+ padding:3px 8px;border-radius:10px;
+ font-size:.65rem;font-weight:bold
 }
 .won{background:var(--ok);color:#003300}
 .pend{background:rgba(255,255,255,.1);color:#999}
-
 #status{margin-top:15px;font-size:.7rem;color:#bbb}
 </style>
 </head>
@@ -57,9 +54,9 @@ tr:last-child td{border:none}
 <h1>🎄 Sorteo Navidad</h1>
 
 <div class="summary">
-    <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
-    <div class="card"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
-    <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
+ <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
+ <div class="card"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
+ <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
 </div>
 
 <div class="table-wrap">
@@ -74,82 +71,79 @@ tr:last-child td{border:none}
 <div id="status">Conectando…</div>
 
 <script>
-// ================= DATOS =================
-const API = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
+/* ================= CONFIG ================= */
+const API='https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
 
-const misDecimos = [
-    {numero:43434,jugado:20},
-    {numero:79822,jugado:20},
-    {numero:86148,jugado:20},
-    {numero:43061,jugado:80},
-    {numero:44034,jugado:20},
-    {numero:56935,jugado:20},
-    {numero:52143,jugado:20},
-    {numero:51877,jugado:20},
-    {numero:96852,jugado:20},
-    {numero:95223,jugado:10}
+const misDecimos=[
+ {numero:43434,jugado:20},
+ {numero:79822,jugado:20},
+ {numero:86148,jugado:20},
+ {numero:43061,jugado:80},
+ {numero:44034,jugado:20},
+ {numero:56935,jugado:20},
+ {numero:52143,jugado:20},
+ {numero:51877,jugado:20},
+ {numero:96852,jugado:20},
+ {numero:95223,jugado:10}
 ];
 
-// ================= MAPA PREMIOS =================
-function nombrePremio(p){
-    switch(p){
-        case 400000: return 'EL GORDO';
-        case 125000: return '2º PREMIO';
-        case 50000:  return '3º PREMIO';
-        case 20000:  return '4º PREMIO';
-        case 6000:   return '5º PREMIO';
-        case 1000:   return 'PEDREA';
-        case 100:    return 'APROXIMACIÓN';
-        case 20:     return 'REINTEGRO';
-        default:     return 'PREMIO';
-    }
+/* ============== MAPA OFICIAL ============== */
+function tipoPremio(p){
+ if(p>=400000) return 'EL GORDO';
+ if(p>=125000) return '2º PREMIO';
+ if(p>=50000)  return '3º PREMIO';
+ if(p>=20000)  return '4º PREMIO';
+ if(p>=6000)   return '5º PREMIO';
+ if(p>=1000)   return 'PEDREA';
+ if(p>=100)    return 'APROX / CENTENA';
+ if(p===20)    return 'REINTEGRO';
+ return '';
 }
 
-// ================= LÓGICA =================
+/* ================= LOGIC ================= */
 async function checkLottery(){
-    let totalJugado=0,totalGanado=0;
-    const tbody=document.getElementById('list');
+ let totalJugado=0,totalGanado=0;
+ const tbody=document.getElementById('list');
 
-    const tasks = misDecimos.map(async d=>{
-        const num=d.numero.toString().padStart(5,'0');
-        let premioDecimo=0;
+ const tasks=misDecimos.map(async d=>{
+  const num=d.numero.toString().padStart(5,'0');
+  let premioDecimo=0;
 
-        try{
-            const r=await fetch(`${API}${num}&_=${Date.now()}`);
-            let t=await r.text();
-            if(t.startsWith('busqueda(')) t=t.slice(9,-1);
-            const data=JSON.parse(t);
-            premioDecimo=parseInt(data?.premio)||0;
-        }catch{}
+  try{
+   const r=await fetch(`${API}${num}&_=${Date.now()}`);
+   let t=await r.text();
+   if(t.startsWith('busqueda(')) t=t.slice(9,-1);
+   premioDecimo=parseInt(JSON.parse(t)?.premio)||0;
+  }catch{}
 
-        const ganado=(premioDecimo/20)*d.jugado;
-        totalJugado+=d.jugado;
-        totalGanado+=ganado;
+  const ganado=(premioDecimo/20)*d.jugado;
+  totalJugado+=d.jugado;
+  totalGanado+=ganado;
 
-        const win=ganado>0;
-        return `
-        <tr style="${win?'background:rgba(255,215,0,.12)':''}">
-            <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${num}</td>
-            <td>${d.jugado}€</td>
-            <td><span class="badge ${win?'won':'pend'}">
-                ${win?nombrePremio(premioDecimo):'—'}
-            </span></td>
-            <td style="text-align:right;color:${win?'var(--ok)':'#999'}">
-                ${win?ganado.toLocaleString()+'€':'-'}
-            </td>
-        </tr>`;
-    });
+  const win=ganado>0;
+  return `
+   <tr style="${win?'background:rgba(255,215,0,.12)':''}">
+    <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${num}</td>
+    <td>${d.jugado}€</td>
+    <td><span class="badge ${win?'won':'pend'}">
+      ${win?tipoPremio(premioDecimo):'—'}
+    </span></td>
+    <td style="text-align:right;color:${win?'var(--ok)':'#999'}">
+      ${win?ganado.toLocaleString()+'€':'-'}
+    </td>
+   </tr>`;
+ });
 
-    tbody.innerHTML=(await Promise.all(tasks)).join('');
+ tbody.innerHTML=(await Promise.all(tasks)).join('');
 
-    spent.innerText=totalJugado+'€';
-    won.innerText=totalGanado.toLocaleString()+'€';
+ spent.innerText=totalJugado+'€';
+ won.innerText=totalGanado.toLocaleString()+'€';
 
-    const bal=totalGanado-totalJugado;
-    bal.innerText=(bal>=0?'+':'')+bal.toLocaleString()+'€';
-    bal.style.color=bal>=0?'var(--gold)':'#ff6666';
+ const balance=totalGanado-totalJugado;
+ bal.innerText=(balance>=0?'+':'')+balance.toLocaleString()+'€';
+ bal.style.color=balance>=0?'var(--gold)':'#ff6666';
 
-    status.innerText='Actualizado: '+new Date().toLocaleTimeString();
+ status.innerText='Actualizado: '+new Date().toLocaleTimeString();
 }
 
 checkLottery();
