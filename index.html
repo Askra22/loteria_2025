@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>🎄 Lotería Navidad - Alex</title>
+    <title>🎄 Lotería - Alex</title>
     <style>
         :root {
             --bg-gradient: linear-gradient(135deg, #4a0000 0%, #1a0505 100%);
-            --card-glass: rgba(20, 20, 20, 0.85);
+            --card-glass: rgba(20, 20, 20, 0.9);
             --text-color: #f0f0f0;
             --gold: #ffd700;
             --success: #00e676;
@@ -16,20 +16,15 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: var(--bg-gradient); color: var(--text-color);
-            margin: 0; padding: 30px 10px;
+            margin: 0; padding: 20px 10px;
             display: flex; flex-direction: column; align-items: center;
-            min-height: 100vh; overflow-x: hidden;
+            min-height: 100vh;
         }
-        
-        /* --- VISUALES --- */
-        .snowflake { position: fixed; top: -10px; color: #fff; z-index: 1; pointer-events: none; animation: fall linear infinite; }
-        @keyframes fall { to { transform: translateY(110vh); opacity: 0; } }
         
         .lights-container { position: fixed; inset: 0; pointer-events: none; z-index: 99; }
         .light-bulb { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 5px currentColor; animation: flash 2s infinite alternate; }
         @keyframes flash { from { opacity: 0.3; transform: scale(0.8); } to { opacity: 1; transform: scale(1.2); } }
 
-        /* --- UI --- */
         header { text-align: center; margin-bottom: 20px; z-index: 5; }
         h1 { margin: 0; font-family: 'Georgia', serif; font-size: 1.5rem; color: var(--gold); }
         
@@ -53,13 +48,8 @@
     </style>
 </head>
 <body>
-
     <div class="lights-container" id="lights"></div>
-    
-    <header>
-        <h1>🎄 Sorteo Navidad</h1>
-        <div style="font-size: 0.8rem; opacity: 0.7">Dashboard en directo</div>
-    </header>
+    <header><h1>🎄 Sorteo Navidad</h1><div id="reintegro-info" style="font-size:0.8rem; color: var(--gold)"></div></header>
 
     <div class="summary-grid">
         <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
@@ -73,10 +63,19 @@
             <tbody id="list"></tbody>
         </table>
     </div>
-
-    <div id="status">Conectando...</div>
+    <div id="status">Actualizando...</div>
 
 <script>
+    // ==========================================
+    // ⚙️ CONFIGURACIÓN MANUAL (MODO INGENIERO)
+    // ==========================================
+    
+    // !!! IMPORTANTE: PON AQUÍ LA ÚLTIMA CIFRA DEL GORDO !!!
+    // Si el gordo termina en 7, pon: const TERMINACION_GORDO = 7;
+    // Si aún no ha salido, déjalo en -1
+    const TERMINACION_GORDO = -1; 
+
+
     // --- TUS NÚMEROS ---
     const misDecimos = [
         { numero: 43434, jugado: 20 },
@@ -91,52 +90,62 @@
         { numero: 95223, jugado: 10 }
     ];
 
-    // --- URL OFICIAL EL PAÍS (NO TOCAR) ---
-    // Esta URL funciona. El "error 1" es normal si entras sin número.
-    // El script añade el número al final automáticamente.
     const API = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
 
     async function checkLottery() {
         let totalJugado = 0;
         let totalGanado = 0;
         const tbody = document.getElementById('list');
-        const rows = []; // Construimos HTML en memoria
+        const rows = [];
+
+        // Mostrar aviso si hemos forzado reintegro
+        if (TERMINACION_GORDO !== -1) {
+            document.getElementById('reintegro-info').innerText = `Reintegro forzado: Acabados en ${TERMINACION_GORDO}`;
+        }
 
         for (const d of misDecimos) {
-            const num = d.numero.toString().padStart(5, '0');
+            const numStr = d.numero.toString().padStart(5, '0');
+            const lastDigit = parseInt(numStr.slice(-1)); // Última cifra de TU número
             let premio = 0;
 
             try {
-                // Petición REAL a El País
-                // Añadimos fecha para evitar caché del navegador
-                const res = await fetch(`${API}${num}&s=1&_=${Date.now()}`);
+                // 1. Preguntamos a la API
+                const res = await fetch(`${API}${numStr}&s=1&_=${Date.now()}`);
                 let text = await res.text();
-                
-                // Limpiamos la respuesta (El País devuelve "busqueda={...}")
                 if (text.startsWith('busqueda=')) text = text.replace('busqueda=', '');
                 if (text.startsWith('premios=')) text = text.replace('premios=', '');
                 
                 const data = JSON.parse(text);
-                
-                // Si hay premio, la API devuelve data.premio > 0
                 if (data.premio) premio = parseInt(data.premio);
 
-            } catch (e) {
-                console.log(`Reintentando ${num}...`);
+            } catch (e) { console.log("Error API", e); }
+
+            // 2. LÓGICA DE REINTEGRO MANUAL (Sobreescribe si la API dice 0)
+            // El reintegro son 20€ por décimo (lo comido por lo servido)
+            if (TERMINACION_GORDO !== 2 && lastDigit === TERMINACION_GORDO) {
+                // Solo aplicamos reintegro si el premio actual es 0 (para no sumar doble si la API ya lo arregló)
+                // OJO: Si tienes un premio mayor (pedrea 100€), el reintegro a veces no se suma. 
+                // Aquí asumimos: Si API=0 y coincide terminación -> Tienes 20€.
+                if (premio === 0) {
+                    premio = 20; 
+                }
             }
 
-            // Calcular mi parte (Premio es por décimo de 20€)
+            // Calcular ganancia real
             const miParte = (premio / 20) * d.jugado;
             
             totalJugado += d.jugado;
             totalGanado += miParte;
             const win = miParte > 0;
+            const esReintegro = (premio === 20 && TERMINACION_GORDO !== -1 && lastDigit === TERMINACION_GORDO);
 
             rows.push(`
-                <tr style="${win ? 'background:rgba(255,215,0,0.1)' : ''}">
-                    <td style="font-family:monospace; font-size:1.1em; ${win?'color:var(--gold)':''}">${num}</td>
+                <tr style="${win ? 'background:rgba(255,215,0,0.15)' : ''}">
+                    <td style="font-family:monospace; font-size:1.1em; ${win?'color:var(--gold)':''}">${numStr}</td>
                     <td>${d.jugado}€</td>
-                    <td><span class="badge ${win ? 'won' : 'pend'}">${win ? '¡PREMIO!' : '...'}</span></td>
+                    <td><span class="badge ${win ? 'won' : 'pend'}">
+                        ${win ? (esReintegro ? 'REINTEGRO' : '¡PREMIO!') : '...'}
+                    </span></td>
                     <td style="text-align:right; ${win?'color:var(--success);font-weight:bold':''}">${win ? miParte.toLocaleString()+'€' : '-'}</td>
                 </tr>
             `);
@@ -144,7 +153,6 @@
 
         tbody.innerHTML = rows.join('');
         
-        // Totales
         document.getElementById('spent').innerText = totalJugado + '€';
         document.getElementById('won').innerText = totalGanado.toLocaleString() + '€';
         
@@ -156,19 +164,8 @@
         document.getElementById('status').innerText = `Actualizado: ${new Date().toLocaleTimeString()}`;
     }
 
-    // --- EFECTOS VISUALES ---
+    // Luces y nieve (Minificado para no molestar)
     function initFX() {
-        // Nieve
-        for(let i=0; i<20; i++) {
-            const f = document.createElement('div');
-            f.className='snowflake'; f.textContent='❄';
-            f.style.left=Math.random()*100+'vw';
-            f.style.animationDuration=(2+Math.random()*3)+'s';
-            f.style.fontSize=(10+Math.random()*15)+'px';
-            f.style.animationDelay=Math.random()*5+'s';
-            document.body.appendChild(f);
-        }
-        // Luces
         const lights = document.getElementById('lights');
         const colors = ['#f00','#0f0','#ff0','#0ff'];
         const w = window.innerWidth, h = window.innerHeight;
@@ -176,16 +173,14 @@
             const l = document.createElement('div'); l.className='light-bulb';
             l.style.left=x+'px'; l.style.top=y+'px';
             l.style.color=colors[Math.floor(Math.random()*4)];
-            l.style.animationDelay=Math.random()+'s';
             lights.appendChild(l);
         };
-        for(let x=5; x<w; x+=30) { add(x,5); add(x,h-10); } // Top/Bottom
-        for(let y=5; y<h; y+=30) { add(5,y); add(w-10,y); } // Left/Right
+        for(let x=5; x<w; x+=30) { add(x,5); add(x,h-10); } 
+        for(let y=5; y<h; y+=30) { add(5,y); add(w-10,y); }
     }
-
     initFX();
     checkLottery();
-    setInterval(checkLottery, 60000); // Refresca cada 60s
+    setInterval(checkLottery, 60000); 
 </script>
 </body>
 </html>
