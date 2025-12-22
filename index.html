@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎄 Lotería Navidad</title>
+<title>🎄 Sorteo Navidad</title>
 
 <style>
 :root{
@@ -71,10 +71,11 @@ tr:last-child td{border:none}
 <div id="status">Conectando…</div>
 
 <script>
-/* ================= CONFIG ================= */
-const API='https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
+// ================= CONFIG =================
+const API =
+'https://api.allorigins.win/raw?url=https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
 
-const misDecimos=[
+const misDecimos = [
  {numero:43434,jugado:20},
  {numero:79822,jugado:20},
  {numero:86148,jugado:20},
@@ -87,7 +88,7 @@ const misDecimos=[
  {numero:95223,jugado:10}
 ];
 
-/* ============== MAPA OFICIAL ============== */
+// ================= MAPA PREMIOS =================
 function tipoPremio(p){
  if(p>=400000) return 'EL GORDO';
  if(p>=125000) return '2º PREMIO';
@@ -100,7 +101,7 @@ function tipoPremio(p){
  return '';
 }
 
-/* ================= LOGIC ================= */
+// ================= LÓGICA =================
 async function checkLottery(){
  let totalJugado=0,totalGanado=0;
  const tbody=document.getElementById('list');
@@ -111,9 +112,8 @@ async function checkLottery(){
 
   try{
    const r=await fetch(`${API}${num}&_=${Date.now()}`);
-   let t=await r.text();
-   if(t.startsWith('busqueda(')) t=t.slice(9,-1);
-   premioDecimo=parseInt(JSON.parse(t)?.premio)||0;
+   const data=await r.json();
+   premioDecimo=parseInt(data?.premio)||0;
   }catch{}
 
   const ganado=(premioDecimo/20)*d.jugado;
