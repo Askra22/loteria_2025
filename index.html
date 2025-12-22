@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎄 Sorteo Navidad</title>
+<title>🎄 Sorteo Navidad - Alex</title>
 
 <style>
 :root{
@@ -19,7 +19,9 @@ body{
  background:var(--bg);color:#fff;
  display:flex;flex-direction:column;align-items:center;
 }
-h1{margin:0 0 15px;color:var(--gold)}
+h1{margin:0 0 15px;color:var(--gold);font-family:'Georgia',serif;text-shadow:0 2px 4px rgba(0,0,0,0.5)}
+
+/* Grid de resumen */
 .summary{
  display:grid;grid-template-columns:repeat(3,1fr);
  gap:8px;width:100%;max-width:600px;margin-bottom:20px
@@ -28,24 +30,29 @@ h1{margin:0 0 15px;color:var(--gold)}
  background:var(--glass);border-radius:10px;
  padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
 }
-.card span{font-size:.7rem;color:#aaa}
-.card strong{font-size:1.1rem}
+.card span{font-size:.7rem;color:#aaa;text-transform:uppercase}
+.card strong{font-size:1.1rem;display:block;margin-top:5px}
+
+/* Tabla */
 .table-wrap{
  width:100%;max-width:600px;
  background:var(--glass);border-radius:12px;
  overflow:hidden;border:1px solid rgba(255,255,255,.1)
 }
 table{width:100%;border-collapse:collapse;font-size:.9rem}
-th{padding:10px;font-size:.7rem;color:var(--gold);background:rgba(255,255,255,.1)}
-td{padding:10px;border-bottom:1px solid rgba(255,255,255,.05)}
+th{padding:12px 10px;font-size:.7rem;color:var(--gold);background:rgba(255,255,255,.05);text-transform:uppercase;text-align:left}
+td{padding:12px 10px;border-bottom:1px solid rgba(255,255,255,.05)}
 tr:last-child td{border:none}
+
+/* Badges y estados */
 .badge{
- padding:3px 8px;border-radius:10px;
- font-size:.65rem;font-weight:bold
+ padding:4px 8px;border-radius:12px;
+ font-size:.65rem;font-weight:bold;display:inline-block;white-space:nowrap;
 }
-.won{background:var(--ok);color:#003300}
+.won{background:var(--ok);color:#003300;box-shadow:0 0 10px var(--ok)}
 .pend{background:rgba(255,255,255,.1);color:#999}
-#status{margin-top:15px;font-size:.7rem;color:#bbb}
+
+#status{margin-top:20px;font-size:.75rem;color:#888;font-family:monospace}
 </style>
 </head>
 
@@ -55,25 +62,31 @@ tr:last-child td{border:none}
 
 <div class="summary">
  <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
- <div class="card"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
+ <div class="card" style="border-color:var(--gold)"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
  <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
 </div>
 
 <div class="table-wrap">
 <table>
 <thead>
-<tr><th>Nº</th><th>Jugado</th><th>Premio</th><th style="text-align:right">€</th></tr>
+<tr><th>Nº</th><th>Jugado</th><th>Premio</th><th style="text-align:right">Total</th></tr>
 </thead>
 <tbody id="list"></tbody>
 </table>
 </div>
 
-<div id="status">Conectando…</div>
+<div id="status">Iniciando sistema...</div>
 
 <script>
 // ================= CONFIG =================
-const API =
-'https://api.allorigins.win/raw?url=https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
+// Usamos proxies CORS para evitar bloqueos del navegador
+const APIS = [
+ 'https://cors.isomorphic-git.org/https://api.elpais.com/ws/LoteriaNavidadPremiados?n=',
+ 'https://api.allorigins.win/raw?url=https://api.elpais.com/ws/LoteriaNavidadPremiados?n='
+];
+
+// REINTEGRO MANUAL: Pon aquí el número si lo sabes (ej: 2)
+const TERMINACION_GORDO = 2; 
 
 const misDecimos = [
  {numero:43434,jugado:20},
@@ -88,66 +101,112 @@ const misDecimos = [
  {numero:95223,jugado:10}
 ];
 
-// ================= MAPA PREMIOS =================
-function tipoPremio(p){
+// ================= HELPERS =================
+function tipoPremio(p, esReintegro){
  if(p>=400000) return 'EL GORDO';
  if(p>=125000) return '2º PREMIO';
  if(p>=50000)  return '3º PREMIO';
  if(p>=20000)  return '4º PREMIO';
  if(p>=6000)   return '5º PREMIO';
  if(p>=1000)   return 'PEDREA';
- if(p>=100)    return 'APROX / CENTENA';
- if(p===20)    return 'REINTEGRO';
+ if(p>=100)    return 'CENTENA';
+ if(esReintegro || p===20) return 'REINTEGRO';
  return '';
 }
 
-// ================= LÓGICA =================
-async function checkLottery(){
- let totalJugado=0,totalGanado=0;
- const tbody=document.getElementById('list');
-
- const tasks=misDecimos.map(async d=>{
-  const num=d.numero.toString().padStart(5,'0');
-  let premioDecimo=0;
-
+async function fetchPremio(num){
+ for(const api of APIS){
   try{
-   const r=await fetch(`${API}${num}&_=${Date.now()}`);
-   const data=await r.json();
-   premioDecimo=parseInt(data?.premio)||0;
-  }catch{}
-
-  const ganado=(premioDecimo/20)*d.jugado;
-  totalJugado+=d.jugado;
-  totalGanado+=ganado;
-
-  const win=ganado>0;
-  return `
-   <tr style="${win?'background:rgba(255,215,0,.12)':''}">
-    <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${num}</td>
-    <td>${d.jugado}€</td>
-    <td><span class="badge ${win?'won':'pend'}">
-      ${win?tipoPremio(premioDecimo):'—'}
-    </span></td>
-    <td style="text-align:right;color:${win?'var(--ok)':'#999'}">
-      ${win?ganado.toLocaleString()+'€':'-'}
-    </td>
-   </tr>`;
- });
-
- tbody.innerHTML=(await Promise.all(tasks)).join('');
-
- spent.innerText=totalJugado+'€';
- won.innerText=totalGanado.toLocaleString()+'€';
-
- const balance=totalGanado-totalJugado;
- bal.innerText=(balance>=0?'+':'')+balance.toLocaleString()+'€';
- bal.style.color=balance>=0?'var(--gold)':'#ff6666';
-
- status.innerText='Actualizado: '+new Date().toLocaleTimeString();
+   const ctrl = new AbortController();
+   setTimeout(()=>ctrl.abort(), 4000); // 4s timeout
+   
+   // 1. Pedimos TEXTO, no JSON directo (para evitar errores de formato)
+   const r = await fetch(api+num, {signal:ctrl.signal});
+   let text = await r.text();
+   
+   // 2. Limpiamos la basura que mete El País (busqueda=...)
+   text = text.replace('busqueda=', '').replace('premios=', '');
+   
+   // 3. Ahora sí parseamos
+   const data = JSON.parse(text);
+   
+   // Si error=0, devolvemos el premio
+   return parseInt(data?.premio) || 0;
+   
+  }catch(e){
+   console.log(`Fallo en proxy con ${num}`, e);
+   // Si falla, el bucle intentará el siguiente proxy
+  }
+ }
+ return 0; // Si todos fallan, asumimos 0 temporalmente
 }
 
+// ================= LÓGICA PRINCIPAL =================
+async function checkLottery(){
+ let totalJugado=0, totalGanado=0;
+ const tbody=document.getElementById('list');
+ 
+ // No borramos la tabla entera para evitar parpadeos, construimos en memoria
+ let newHTML = '';
+
+ for(let i=0; i<misDecimos.length; i++){
+  const d = misDecimos[i];
+  const numStr = d.numero.toString().padStart(5,'0');
+  const lastDigit = parseInt(numStr.slice(-1));
+
+  // Indicador de progreso visual
+  document.getElementById('status').innerText = `Consultando ${numStr} (${i+1}/${misDecimos.length})...`;
+
+  // Fetch API
+  let premioPorDecimo = await fetchPremio(numStr);
+
+  // Lógica de Reintegro de Seguridad (Por si la API va lenta)
+  // Si la API dice 0, pero coincide con el Gordo, forzamos 20€
+  let esReintegroManual = false;
+  if(premioPorDecimo === 0 && lastDigit === TERMINACION_GORDO){
+    premioPorDecimo = 20;
+    esReintegroManual = true;
+  }
+
+  // Cálculos
+  const ganado = (premioPorDecimo/20) * d.jugado;
+  totalJugado += d.jugado;
+  totalGanado += ganado;
+
+  const win = ganado > 0;
+  
+  // Construcción de la fila
+  newHTML += `
+   <tr style="${win?'background:rgba(255,215,0,.15)':''}">
+    <td style="font-family:monospace;font-size:1.1em;color:${win?'var(--gold)':'#fff'}">${numStr}</td>
+    <td>${d.jugado}€</td>
+    <td><span class="badge ${win?'won':'pend'}">
+      ${win ? tipoPremio(premioPorDecimo, esReintegroManual) : '—'}
+    </span></td>
+    <td style="text-align:right;font-weight:bold;color:${win?'var(--ok)':'#666'}">
+      ${win ? ganado.toLocaleString()+'€' : '-'}
+    </td>
+   </tr>`;
+ }
+
+ // Renderizado final
+ tbody.innerHTML = newHTML;
+
+ // Totales
+ spent.innerText = totalJugado + '€';
+ won.innerText = totalGanado.toLocaleString() + '€';
+
+ const balance = totalGanado - totalJugado;
+ bal.innerText = (balance>=0?'+':'') + balance.toLocaleString() + '€';
+ bal.style.color = balance>=0 ? 'var(--gold)' : '#ff6666';
+
+ document.getElementById('status').innerText = '🟢 Sistema sincronizado: ' + new Date().toLocaleTimeString();
+}
+
+// Arranque
 checkLottery();
-setInterval(checkLottery,60000);
+// Refresco automático cada 60s
+setInterval(checkLottery, 60000);
 </script>
 </body>
 </html>
