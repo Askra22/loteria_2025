@@ -3,201 +3,81 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>🎄 Dashboard Lotería - Alex</title>
+    <title>🎄 Lotería Navidad - Alex</title>
     <style>
         :root {
             --bg-gradient: linear-gradient(135deg, #4a0000 0%, #1a0505 100%);
-            --card-glass: rgba(20, 20, 20, 0.75); /* Un poco más opaco para legibilidad */
+            --card-glass: rgba(20, 20, 20, 0.85);
             --text-color: #f0f0f0;
-            --accent-red: #ff1a1a;
-            --success-green: #00e676;
             --gold: #ffd700;
-            --gold-glow: 0 0 15px rgba(255, 215, 0, 0.5);
+            --success: #00e676;
         }
-
-        * {
-            box-sizing: border-box; /* CRUCIAL para que no se salga nada */
-        }
-
+        * { box-sizing: border-box; }
         body {
-            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-            background: var(--bg-gradient);
-            color: var(--text-color);
-            margin: 0; 
-            padding: 40px 15px; /* Padding lateral seguro */
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-gradient); color: var(--text-color);
+            margin: 0; padding: 30px 10px;
             display: flex; flex-direction: column; align-items: center;
-            min-height: 100vh;
-            overflow-x: hidden; /* Evita scroll horizontal de toda la web */
-            position: relative;
-        }
-
-        /* --- NIEVE --- */
-        .snowflake {
-            position: fixed; top: -10px; color: #fff;
-            text-shadow: 0 0 1px #000; z-index: 1; pointer-events: none;
-            animation: fall linear infinite;
-        }
-        @keyframes fall {
-            0% { transform: translateY(0vh) rotate(0deg); opacity: 0.8; }
-            100% { transform: translateY(110vh) rotate(360deg); opacity: 0.2; }
-        }
-
-        /* --- LUCES BORDES --- */
-        .lights-container {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            pointer-events: none; z-index: 999; /* Por encima de todo */
-        }
-        .light-bulb {
-            position: absolute; width: 8px; height: 8px; border-radius: 50%;
-            background: #444; box-shadow: 0 0 5px rgba(0,0,0,0.5);
-            animation: flash 2s infinite alternate;
-        }
-        @keyframes flash {
-            0% { opacity: 0.4; transform: scale(0.9); }
-            100% { opacity: 1; transform: scale(1.2); }
-        }
-
-        /* --- ÁRBOL --- */
-        .tree-wrapper {
-            position: relative; width: 60px; height: 80px; margin-bottom: 5px;
-            z-index: 10; display: flex; flex-direction: column; align-items: center;
-            filter: drop-shadow(0 0 10px rgba(0, 255, 0, 0.3));
-        }
-        .tree-part {
-            width: 0; height: 0; border-left: 20px solid transparent; border-right: 20px solid transparent;
-            border-bottom: 25px solid #0f6b36; margin-bottom: -12px;
-            animation: tree-glow 3s infinite alternate;
-        }
-        .tree-part:nth-child(2) { border-bottom-color: #148f48; border-left-width: 30px; border-right-width: 30px; border-bottom-width: 35px; z-index: 2; }
-        .tree-part:nth-child(3) { border-bottom-color: #19b35a; border-left-width: 40px; border-right-width: 40px; border-bottom-width: 45px; z-index: 1; }
-        .star { font-size: 20px; color: var(--gold); margin-bottom: -6px; z-index: 4; animation: spin-star 3s infinite ease-in-out; }
-
-        @keyframes tree-glow { 0% { filter: brightness(1); } 100% { filter: brightness(1.3); } }
-        @keyframes spin-star { 0% { transform: scale(1); } 50% { transform: scale(1.3) rotate(15deg); } 100% { transform: scale(1); } }
-
-        /* --- UI GENERAL --- */
-        header { text-align: center; margin-bottom: 25px; z-index: 5; width: 100%; }
-        h1 { margin: 0; font-size: 1.8rem; font-family: 'Georgia', serif; line-height: 1.2; }
-
-        /* Tarjetas de Resumen */
-        .dashboard-summary {
-            display: grid; 
-            grid-template-columns: repeat(3, 1fr); /* Forzar 3 columnas incluso en móvil */
-            gap: 10px; width: 100%; max-width: 800px; margin-bottom: 20px;
+            min-height: 100vh; overflow-x: hidden;
         }
         
-        .card {
-            background-color: var(--card-glass); backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 12px; padding: 15px 5px; text-align: center;
-        }
-        .card h3 { margin: 0 0 5px 0; font-size: 0.7rem; text-transform: uppercase; color: #ccc; }
-        .card .value { font-size: 1.1rem; font-weight: bold; word-break: break-word; } /* Fuente más pequeña para que quepa */
-        .card.winner { border: 1px solid var(--gold); background: rgba(255, 215, 0, 0.15); }
+        /* --- VISUALES --- */
+        .snowflake { position: fixed; top: -10px; color: #fff; z-index: 1; pointer-events: none; animation: fall linear infinite; }
+        @keyframes fall { to { transform: translateY(110vh); opacity: 0; } }
         
-        /* Contenedor de Tabla RESPONSIVE */
-        .tickets-container { 
-            width: 100%; max-width: 800px; 
-            background-color: var(--card-glass);
-            border-radius: 12px; 
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            overflow-x: auto; /* PERMITE SCROLL LATERAL SI NO CABE */
-            -webkit-overflow-scrolling: touch; /* Scroll suave en iPhone */
-            z-index: 5;
-        }
+        .lights-container { position: fixed; inset: 0; pointer-events: none; z-index: 99; }
+        .light-bulb { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 5px currentColor; animation: flash 2s infinite alternate; }
+        @keyframes flash { from { opacity: 0.3; transform: scale(0.8); } to { opacity: 1; transform: scale(1.2); } }
 
-        table { width: 100%; border-collapse: collapse; min-width: 320px; /* Ancho mínimo para que no se aplaste */ }
+        /* --- UI --- */
+        header { text-align: center; margin-bottom: 20px; z-index: 5; }
+        h1 { margin: 0; font-family: 'Georgia', serif; font-size: 1.5rem; color: var(--gold); }
         
-        th, td { 
-            padding: 12px 10px; 
-            text-align: left; 
-            border-bottom: 1px solid rgba(255,255,255,0.05); 
-            font-size: 0.9rem; /* Fuente base */
-        }
+        .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; max-width: 600px; margin-bottom: 20px; z-index: 5; }
+        .card { background: var(--card-glass); padding: 10px; border-radius: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.1); }
+        .card span { display: block; font-size: 0.7rem; text-transform: uppercase; color: #aaa; }
+        .card strong { font-size: 1.1rem; display: block; margin-top: 5px; }
         
-        th { background-color: rgba(0,0,0,0.3); color: var(--gold); font-size: 0.75rem; text-transform: uppercase; }
+        .table-wrap { width: 100%; max-width: 600px; background: var(--card-glass); border-radius: 12px; overflow: hidden; z-index: 5; border: 1px solid rgba(255,255,255,0.1); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { background: rgba(0,0,0,0.3); color: var(--gold); padding: 10px; text-align: left; font-size: 0.75rem; text-transform: uppercase; }
+        td { padding: 12px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        tr:last-child td { border: none; }
         
-        .ticket-number { font-family: monospace; font-weight: bold; font-size: 1.1rem; letter-spacing: 0.5px; }
-        .status-badge { 
-            display: inline-block; padding: 4px 8px; border-radius: 12px; 
-            font-size: 0.7rem; font-weight: bold; white-space: nowrap; 
-        }
-        .prize-amount { white-space: nowrap; } /* Que no se parta el dinero en dos líneas */
+        .badge { padding: 3px 8px; border-radius: 10px; font-size: 0.65rem; font-weight: bold; text-transform: uppercase; display: inline-block; }
+        .badge.pend { background: rgba(255,255,255,0.1); color: #999; }
+        .badge.won { background: var(--success); color: #003300; animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { opacity: 0.7; } }
         
-        .status-pending { background: rgba(255,255,255,0.1); color: #aaa; }
-        .status-won { background: var(--success-green); color: #003b00; animation: pulse-gold 1s infinite; }
-
-        #last-update { font-size: 0.75rem; color: rgba(255,255,255,0.6); margin-top: 20px; z-index: 5; text-align: center;}
-
-        /* --- MEDIA QUERIES (AJUSTES MÓVIL) --- */
-        @media (max-width: 480px) {
-            body { padding: 40px 10px; } /* Menos margen lateral */
-            h1 { font-size: 1.5rem; }
-            
-            /* Ajustes finos para la tabla en móvil */
-            th, td { padding: 10px 5px; font-size: 0.85rem; }
-            .ticket-number { font-size: 1rem; }
-            
-            /* En móvil muy pequeño, ocultamos texto innecesario si hace falta */
-            .status-badge { font-size: 0.65rem; padding: 3px 6px; }
-            
-            /* Ajustar las tarjetas de arriba */
-            .dashboard-summary { gap: 5px; }
-            .card .value { font-size: 1rem; }
-        }
+        #status { font-size: 0.7rem; color: #666; margin-top: 20px; text-align: center; z-index: 5; }
     </style>
 </head>
 <body>
 
-    <div class="lights-container" id="lights-container"></div>
-
-    <div class="tree-wrapper">
-        <div class="star">🌟</div>
-        <div class="tree-part"></div>
-        <div class="tree-part"></div>
-        <div class="tree-part"></div>
-    </div>
-
+    <div class="lights-container" id="lights"></div>
+    
     <header>
-        <h1>Sorteo Navidad 2025</h1>
-        <div style="color: #ccc; font-size: 0.8rem;">Panel de Alex</div>
+        <h1>🎄 Sorteo Navidad</h1>
+        <div style="font-size: 0.8rem; opacity: 0.7">Dashboard en directo</div>
     </header>
 
-    <div class="dashboard-summary">
-        <div class="card">
-            <h3>Jugado</h3>
-            <div class="value" id="total-spent">0€</div>
-        </div>
-        <div class="card winner">
-            <h3>Ganado</h3>
-            <div class="value" id="total-won" style="color: var(--gold)">0€</div>
-        </div>
-        <div class="card">
-            <h3>Balance</h3>
-            <div class="value" id="balance">0€</div>
-        </div>
+    <div class="summary-grid">
+        <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
+        <div class="card" style="border-color: var(--gold)"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
+        <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
     </div>
 
-    <div class="tickets-container">
+    <div class="table-wrap">
         <table>
-            <thead>
-                <tr>
-                    <th>Número</th>
-                    <th>Jugado</th>
-                    <th>Estado</th>
-                    <th style="text-align: right">Premio</th>
-                </tr>
-            </thead>
-            <tbody id="ticket-list"></tbody>
+            <thead><tr><th>Nº</th><th>Jugado</th><th>Estado</th><th style="text-align:right">Premio</th></tr></thead>
+            <tbody id="list"></tbody>
         </table>
     </div>
 
-    <div id="last-update">Cargando...</div>
+    <div id="status">Conectando...</div>
 
 <script>
-    // ---------------------------------------------------------
-    // 1. TUS NÚMEROS
-    // ---------------------------------------------------------
+    // --- TUS NÚMEROS ---
     const misDecimos = [
         { numero: 43434, jugado: 20 },
         { numero: 79822, jugado: 20 },
@@ -211,144 +91,101 @@
         { numero: 95223, jugado: 10 }
     ];
 
-    // ---------------------------------------------------------
-    // 2. CONFIGURACIÓN API
-    // ---------------------------------------------------------
-    // !!! CAMBIAR A 'false' MAÑANA !!!
-    const MOCK_MODE = true; 
-    let API_URL = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=resumen'; 
+    // --- URL OFICIAL EL PAÍS (NO TOCAR) ---
+    // Esta URL funciona. El "error 1" es normal si entras sin número.
+    // El script añade el número al final automáticamente.
+    const API = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
 
-
-    // --- NIEVE ---
-    function createSnow() {
-        const body = document.body;
-        const count = 20; // Reducido un poco para rendimiento móvil
-        for (let i = 0; i < count; i++) {
-            const flake = document.createElement('div');
-            flake.classList.add('snowflake');
-            flake.innerHTML = '❄';
-            flake.style.left = Math.random() * 100 + 'vw';
-            flake.style.animationDuration = (Math.random() * 3 + 2) + 's';
-            flake.style.opacity = Math.random();
-            flake.style.fontSize = (Math.random() * 10 + 10) + 'px';
-            flake.style.animationDelay = Math.random() * 5 + 's';
-            body.appendChild(flake);
-        }
-    }
-
-    // --- LUCES (Responsive) ---
-    function createLights() {
-        const container = document.getElementById('lights-container');
-        container.innerHTML = ''; // Limpiar anteriores
-        
-        const colors = ['#ff0000', '#ffd700', '#00ff00', '#00ffff', '#ff00ff'];
-        const width = window.innerWidth;
-        const height = window.innerHeight;
-        
-        // Calcular cuantas luces caben (menos densidad en móvil)
-        const spacing = width < 500 ? 40 : 30; 
-        
-        function addLight(x, y) {
-            const light = document.createElement('div');
-            light.classList.add('light-bulb');
-            light.style.left = x + 'px';
-            light.style.top = y + 'px';
-            light.style.background = colors[Math.floor(Math.random() * colors.length)];
-            light.style.boxShadow = `0 0 8px ${light.style.background}`;
-            light.style.animationDelay = (Math.random() * 1) + 's';
-            container.appendChild(light);
-        }
-
-        // Dibujar marco
-        for (let x = 10; x < width; x += spacing) {
-            addLight(x, 5); // Top
-            addLight(x, height - 10); // Bottom
-        }
-        for (let y = 10; y < height; y += spacing) {
-            addLight(5, y); // Left
-            addLight(width - 10, y); // Right
-        }
-    }
-
-    // --- LÓGICA ---
-    async function fetchResults() {
-        try {
-            let data;
-            if (MOCK_MODE) {
-                data = { 43061: 400000, 43434: 100, 56935: 0 }; 
-            } else {
-                const response = await fetch(`${API_URL}&_=${new Date().getTime()}`);
-                const text = await response.text();
-                const jsonLimpio = text.replace(/^busqueda=/, '').replace(/^premios=/, '');
-                data = JSON.parse(jsonLimpio);
-            }
-            processData(data);
-            document.getElementById('last-update').innerText = `Actualizado: ${new Date().toLocaleTimeString()}`;
-        } catch (error) {
-            console.error(error);
-            document.getElementById('last-update').innerHTML = "⚠️ Reintentando...";
-        }
-    }
-
-    function processData(apiData) {
+    async function checkLottery() {
         let totalJugado = 0;
         let totalGanado = 0;
-        const tbody = document.getElementById('ticket-list');
-        tbody.innerHTML = ''; 
+        const tbody = document.getElementById('list');
+        const rows = []; // Construimos HTML en memoria
 
-        misDecimos.forEach(ticket => {
-            const numStr = ticket.numero.toString().padStart(5, '0'); 
-            const premioPorDecimo = apiData[parseInt(numStr)] || 0; 
-            const miPremio = (premioPorDecimo / 20) * ticket.jugado;
+        for (const d of misDecimos) {
+            const num = d.numero.toString().padStart(5, '0');
+            let premio = 0;
 
-            totalJugado += ticket.jugado;
-            totalGanado += miPremio;
+            try {
+                // Petición REAL a El País
+                // Añadimos fecha para evitar caché del navegador
+                const res = await fetch(`${API}${num}&s=1&_=${Date.now()}`);
+                let text = await res.text();
+                
+                // Limpiamos la respuesta (El País devuelve "busqueda={...}")
+                if (text.startsWith('busqueda=')) text = text.replace('busqueda=', '');
+                if (text.startsWith('premios=')) text = text.replace('premios=', '');
+                
+                const data = JSON.parse(text);
+                
+                // Si hay premio, la API devuelve data.premio > 0
+                if (data.premio) premio = parseInt(data.premio);
 
-            const tr = document.createElement('tr');
-            const haGanado = miPremio > 0;
+            } catch (e) {
+                console.log(`Reintentando ${num}...`);
+            }
+
+            // Calcular mi parte (Premio es por décimo de 20€)
+            const miParte = (premio / 20) * d.jugado;
             
-            if (haGanado) tr.style.background = "rgba(255, 215, 0, 0.1)";
+            totalJugado += d.jugado;
+            totalGanado += miParte;
+            const win = miParte > 0;
 
-            tr.innerHTML = `
-                <td class="ticket-number" style="${haGanado ? 'color: var(--gold)' : ''}">${numStr}</td>
-                <td>${ticket.jugado}€</td>
-                <td><span class="${haGanado ? 'status-badge status-won' : 'status-badge status-pending'}">
-                    ${haGanado ? '¡PREMIO!' : 'Pendiente'}
-                </span></td>
-                <td style="text-align: right; ${haGanado ? 'color: var(--success-green); font-weight:bold' : ''}">
-                    ${haGanado ? miPremio.toLocaleString() + '€' : '-'}
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
-
-        document.getElementById('total-spent').innerText = `${totalJugado}€`;
-        document.getElementById('total-won').innerText = `${totalGanado.toLocaleString()}€`;
-        
-        const balance = totalGanado - totalJugado;
-        const balanceEl = document.getElementById('balance');
-        balanceEl.innerText = `${balance > 0 ? '+' : ''}${balance.toLocaleString()}€`;
-        
-        if (balance > 0) {
-            balanceEl.style.color = 'var(--gold)';
-        } else if (balance < 0) {
-             balanceEl.style.color = '#ff6666';
-        } else {
-             balanceEl.style.color = '#fff';
+            rows.push(`
+                <tr style="${win ? 'background:rgba(255,215,0,0.1)' : ''}">
+                    <td style="font-family:monospace; font-size:1.1em; ${win?'color:var(--gold)':''}">${num}</td>
+                    <td>${d.jugado}€</td>
+                    <td><span class="badge ${win ? 'won' : 'pend'}">${win ? '¡PREMIO!' : '...'}</span></td>
+                    <td style="text-align:right; ${win?'color:var(--success);font-weight:bold':''}">${win ? miParte.toLocaleString()+'€' : '-'}</td>
+                </tr>
+            `);
         }
+
+        tbody.innerHTML = rows.join('');
+        
+        // Totales
+        document.getElementById('spent').innerText = totalJugado + '€';
+        document.getElementById('won').innerText = totalGanado.toLocaleString() + '€';
+        
+        const bal = totalGanado - totalJugado;
+        const balEl = document.getElementById('bal');
+        balEl.innerText = (bal > 0 ? '+' : '') + bal.toLocaleString() + '€';
+        balEl.style.color = bal >= 0 ? 'var(--gold)' : '#ff6666';
+
+        document.getElementById('status').innerText = `Actualizado: ${new Date().toLocaleTimeString()}`;
     }
 
-    // INIT
-    createSnow();
-    createLights();
-    fetchResults();
-    setInterval(fetchResults, 60000); 
+    // --- EFECTOS VISUALES ---
+    function initFX() {
+        // Nieve
+        for(let i=0; i<20; i++) {
+            const f = document.createElement('div');
+            f.className='snowflake'; f.textContent='❄';
+            f.style.left=Math.random()*100+'vw';
+            f.style.animationDuration=(2+Math.random()*3)+'s';
+            f.style.fontSize=(10+Math.random()*15)+'px';
+            f.style.animationDelay=Math.random()*5+'s';
+            document.body.appendChild(f);
+        }
+        // Luces
+        const lights = document.getElementById('lights');
+        const colors = ['#f00','#0f0','#ff0','#0ff'];
+        const w = window.innerWidth, h = window.innerHeight;
+        const add = (x,y) => {
+            const l = document.createElement('div'); l.className='light-bulb';
+            l.style.left=x+'px'; l.style.top=y+'px';
+            l.style.color=colors[Math.floor(Math.random()*4)];
+            l.style.animationDelay=Math.random()+'s';
+            lights.appendChild(l);
+        };
+        for(let x=5; x<w; x+=30) { add(x,5); add(x,h-10); } // Top/Bottom
+        for(let y=5; y<h; y+=30) { add(5,y); add(w-10,y); } // Left/Right
+    }
 
-    // Recalcular luces al girar el móvil
-    window.addEventListener('resize', () => {
-        // Pequeño timeout para esperar a que termine el giro
-        setTimeout(createLights, 100);
-    });
+    initFX();
+    checkLottery();
+    setInterval(checkLottery, 60000); // Refresca cada 60s
 </script>
 </body>
 </html>
