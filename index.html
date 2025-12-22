@@ -1,194 +1,157 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>🎄 Lotería - Alex</title>
-    <style>
-        :root {
-            --bg-gradient: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
-            --card-glass: rgba(0, 0, 0, 0.85);
-            --text-color: #fff;
-            --gold: #ffcc00;
-            --success: #00ff88;
-        }
-        * { box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: var(--bg-gradient); color: var(--text-color);
-            margin: 0; padding: 20px 10px;
-            display: flex; flex-direction: column; align-items: center;
-            min-height: 100vh;
-        }
-        
-        /* Luces y Nieve */
-        .lights-container { position: fixed; inset: 0; pointer-events: none; z-index: 99; }
-        .light-bulb { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 5px currentColor; animation: flash 2s infinite alternate; }
-        @keyframes flash { from { opacity: 0.3; transform: scale(0.8); } to { opacity: 1; transform: scale(1.2); } }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎄 Lotería - Alex</title>
 
-        /* UI Elements */
-        header { text-align: center; margin-bottom: 20px; z-index: 5; }
-        h1 { margin: 0; font-family: 'Georgia', serif; font-size: 1.5rem; color: var(--gold); text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
-        
-        .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; max-width: 600px; margin-bottom: 20px; z-index: 5; }
-        .card { background: var(--card-glass); padding: 10px; border-radius: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.1); }
-        .card span { display: block; font-size: 0.7rem; text-transform: uppercase; color: #aaa; }
-        .card strong { font-size: 1.1rem; display: block; margin-top: 5px; }
-        
-        .table-wrap { width: 100%; max-width: 600px; background: var(--card-glass); border-radius: 12px; overflow: hidden; z-index: 5; border: 1px solid rgba(255,255,255,0.1); }
-        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-        th { background: rgba(255,255,255,0.1); color: var(--gold); padding: 10px; text-align: left; font-size: 0.75rem; text-transform: uppercase; }
-        td { padding: 12px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); }
-        tr:last-child td { border: none; }
-        
-        .badge { padding: 3px 8px; border-radius: 10px; font-size: 0.65rem; font-weight: bold; text-transform: uppercase; display: inline-block; }
-        .badge.pend { background: rgba(255,255,255,0.1); color: #999; }
-        .badge.won { background: var(--success); color: #003300; animation: pulse 1s infinite; }
-        @keyframes pulse { 50% { opacity: 0.7; } }
-        
-        #status { font-size: 0.7rem; color: #bbb; margin-top: 20px; text-align: center; z-index: 5; }
-        #reintegro-box { margin-top: 5px; padding: 5px 10px; background: rgba(255, 204, 0, 0.2); border-radius: 5px; color: var(--gold); font-size: 0.8rem; display: inline-block;}
-    </style>
+<style>
+:root{
+    --bg:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    --glass:rgba(0,0,0,.85);
+    --gold:#ffcc00;
+    --ok:#00ff88;
+}
+*{box-sizing:border-box}
+body{
+    margin:0;padding:20px 10px;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg);color:#fff;
+    display:flex;flex-direction:column;align-items:center;
+}
+header{text-align:center;margin-bottom:20px}
+h1{margin:0;font-size:1.5rem;color:var(--gold)}
+
+.summary{
+    display:grid;grid-template-columns:repeat(3,1fr);
+    gap:8px;width:100%;max-width:600px;margin-bottom:20px
+}
+.card{
+    background:var(--glass);border-radius:10px;
+    padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
+}
+.card span{font-size:.7rem;color:#aaa;text-transform:uppercase}
+.card strong{font-size:1.1rem}
+
+.table-wrap{
+    width:100%;max-width:600px;
+    background:var(--glass);border-radius:12px;
+    overflow:hidden;border:1px solid rgba(255,255,255,.1)
+}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th{padding:10px;font-size:.7rem;color:var(--gold);background:rgba(255,255,255,.1)}
+td{padding:10px;border-bottom:1px solid rgba(255,255,255,.05)}
+tr:last-child td{border:none}
+
+.badge{
+    padding:3px 8px;border-radius:10px;
+    font-size:.65rem;font-weight:bold
+}
+.won{background:var(--ok);color:#003300}
+.pend{background:rgba(255,255,255,.1);color:#999}
+
+#status{margin-top:15px;font-size:.7rem;color:#bbb}
+</style>
 </head>
+
 <body>
-    <div class="lights-container" id="lights"></div>
-    <header>
-        <h1>🎄 Sorteo Navidad</h1>
-        <div id="reintegro-box">EL GORDO ACABÓ EN 2</div>
-    </header>
 
-    <div class="summary-grid">
-        <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
-        <div class="card" style="border-color: var(--gold)"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
-        <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
-    </div>
+<header>
+    <h1>🎄 Sorteo Navidad</h1>
+    <div style="color:var(--gold);font-size:.8rem">EL GORDO TERMINÓ EN 2</div>
+</header>
 
-    <div class="table-wrap">
-        <table>
-            <thead><tr><th>Nº</th><th>Jugado</th><th>Estado</th><th style="text-align:right">Premio</th></tr></thead>
-            <tbody id="list"></tbody>
-        </table>
-    </div>
-    <div id="status">Conectando...</div>
+<div class="summary">
+    <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
+    <div class="card"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
+    <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr><th>Nº</th><th>Jugado</th><th>Estado</th><th style="text-align:right">Premio</th></tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+</div>
+
+<div id="status">Conectando…</div>
 
 <script>
-    // ==========================================
-    // ⚙️ CONFIGURACIÓN ACTUALIZADA
-    // ==========================================
-    
-    // 1. REINTEGRO CONFIRMADO: El Gordo terminó en 2
-    const TERMINACION_GORDO = 2; 
+// ================= CONFIG =================
+const API = 'https://api.elpais.com/ws/LoteriaNavidadPremiados?n=';
+const TERMINACIONES_REINTEGRO = [2]; // añade más si quieres
 
-    // 2. LISTA DE TUS NÚMEROS
-    const misDecimos = [
-        { numero: 43434, jugado: 20 },
-        { numero: 79822, jugado: 20 },
-        { numero: 86148, jugado: 20 },
-        { numero: 43061, jugado: 80 },
-        { numero: 44034, jugado: 20 },
-        { numero: 56935, jugado: 20 },
-        { numero: 52143, jugado: 20 },
-        { numero: 51877, jugado: 20 },
-        { numero: 96852, jugado: 20 },
-        { numero: 95223, jugado: 10 }
-    ];
+const misDecimos = [
+    {numero:43434,jugado:20},
+    {numero:79822,jugado:20},
+    {numero:86148,jugado:20},
+    {numero:43061,jugado:80},
+    {numero:44034,jugado:20},
+    {numero:56935,jugado:20},
+    {numero:52143,jugado:20},
+    {numero:51877,jugado:20},
+    {numero:96852,jugado:20},
+    {numero:95223,jugado:10}
+];
 
-    // API RTVE (Suele ser más estable en picos de tráfico)
-    const API = 'http://api.elpais.com/ws/LoteriaNavidadPremiados';
+// ================= LOGIC =================
+async function checkLottery(){
+    let totalJugado=0,totalGanado=0;
+    const tbody=document.getElementById('list');
 
-    async function checkLottery() {
-        let totalJugado = 0;
-        let totalGanado = 0;
-        const tbody = document.getElementById('list');
-        const rows = [];
+    const requests = misDecimos.map(async d=>{
+        const numStr=d.numero.toString().padStart(5,'0');
+        const last=parseInt(numStr.at(-1));
+        let premio=0;
 
-        for (const d of misDecimos) {
-            const numStr = d.numero.toString().padStart(5, '0');
-            const lastDigit = parseInt(numStr.slice(-1));
-            let premioPorDecimo = 0;
+        try{
+            const res=await fetch(`${API}${numStr}&_=${Date.now()}`);
+            let txt=await res.text();
+            if(txt.startsWith('busqueda(')) txt=txt.slice(9,-1);
+            const data=JSON.parse(txt);
+            premio=parseInt(data?.premio)||0;
+        }catch{}
 
-            // --- 1. INTENTO DE API ---
-            try {
-                // Añadimos timestamp para evitar caché
-                const res = await fetch(`${API}${numStr}&_=${Date.now()}`);
-                let text = await res.text();
-                
-                // Limpieza de formato JSONP de RTVE si es necesario
-                if (text.startsWith('busqueda(')) {
-                    text = text.substring(9, text.length - 1);
-                }
-                
-                const data = JSON.parse(text);
-                // RTVE devuelve premio como string, lo pasamos a entero
-                if (data.premio) premioPorDecimo = parseInt(data.premio);
-
-            } catch (e) { 
-                // Si falla la API, silenciosamente seguimos para comprobar el reintegro manual
-                console.log(`Fallo conexión en ${numStr}`);
-            }
-
-            // --- 2. LÓGICA DE REINTEGRO (SEGURIDAD) ---
-            // Si la API dice 0, pero tu número acaba en 2, forzamos el reintegro.
-            // (Reintegro = 20€ por décimo jugado)
-            if (premioPorDecimo === 0 && lastDigit === TERMINACION_GORDO) {
-                premioPorDecimo = 20;
-            }
-
-            // --- 3. CÁLCULOS ---
-            const miParte = (premioPorDecimo / 20) * d.jugado;
-            
-            totalJugado += d.jugado;
-            totalGanado += miParte;
-            const win = miParte > 0;
-            const esReintegro = (premioPorDecimo === 20 && lastDigit === TERMINACION_GORDO);
-
-            // --- 4. RENDERIZADO ---
-            rows.push(`
-                <tr style="${win ? 'background:rgba(255,215,0,0.15)' : ''}">
-                    <td style="font-family:monospace; font-size:1.1em; ${win?'color:var(--gold)':''}">${numStr}</td>
-                    <td>${d.jugado}€</td>
-                    <td><span class="badge ${win ? 'won' : 'pend'}">
-                        ${win ? (esReintegro ? 'REINTEGRO' : '¡PREMIO!') : '...'}
-                    </span></td>
-                    <td style="text-align:right; ${win?'color:var(--success);font-weight:bold':''}">${win ? miParte.toLocaleString()+'€' : '-'}</td>
-                </tr>
-            `);
+        if(premio===0 && TERMINACIONES_REINTEGRO.includes(last)){
+            premio=20;
         }
 
-        tbody.innerHTML = rows.join('');
-        
-        // Actualizar Totales
-        document.getElementById('spent').innerText = totalJugado + '€';
-        document.getElementById('won').innerText = totalGanado.toLocaleString() + '€';
-        
-        const bal = totalGanado - totalJugado;
-        const balEl = document.getElementById('bal');
-        balEl.innerText = (bal > 0 ? '+' : '') + bal.toLocaleString() + '€';
-        balEl.style.color = bal >= 0 ? 'var(--gold)' : '#ff6666';
+        const ganado=(premio/20)*d.jugado;
+        totalJugado+=d.jugado;
+        totalGanado+=ganado;
 
-        document.getElementById('status').innerText = `Actualizado: ${new Date().toLocaleTimeString()}`;
-    }
+        const win=ganado>0;
+        return `
+        <tr style="${win?'background:rgba(255,215,0,.12)':''}">
+            <td style="font-family:monospace;color:${win?'var(--gold)':'#fff'}">${numStr}</td>
+            <td>${d.jugado}€</td>
+            <td><span class="badge ${win?'won':'pend'}">
+                ${win?(premio===20?'REINTEGRO':'PREMIO'):'—'}
+            </span></td>
+            <td style="text-align:right;color:${win?'var(--ok)':'#999'}">
+                ${win?ganado.toLocaleString()+'€':'-'}
+            </td>
+        </tr>`;
+    });
 
-    // Luces
-    function initFX() {
-        const lights = document.getElementById('lights');
-        const colors = ['#f00','#0f0','#ff0','#0ff'];
-        const w = window.innerWidth, h = window.innerHeight;
-        const add = (x,y) => {
-            const l = document.createElement('div'); l.className='light-bulb';
-            l.style.left=x+'px'; l.style.top=y+'px';
-            l.style.color=colors[Math.floor(Math.random()*4)];
-            lights.appendChild(l);
-        };
-        for(let x=5; x<w; x+=30) { add(x,5); add(x,h-10); } 
-        for(let y=5; y<h; y+=30) { add(5,y); add(w-10,y); }
-    }
-    initFX();
-    
-    // Iniciar
-    checkLottery();
-    setInterval(checkLottery, 60000); 
+    const rows=await Promise.all(requests);
+    tbody.innerHTML=rows.join('');
+
+    spent.innerText=totalJugado+'€';
+    won.innerText=totalGanado.toLocaleString()+'€';
+
+    const bal=totalGanado-totalJugado;
+    balEl.innerText=(bal>=0?'+':'')+bal.toLocaleString()+'€';
+    balEl.style.color=bal>=0?'var(--gold)':'#ff6666';
+
+    status.innerText='Actualizado: '+new Date().toLocaleTimeString();
+}
+
+// ================= START =================
+checkLottery();
+setInterval(checkLottery,60000);
 </script>
 </body>
 </html>
-
