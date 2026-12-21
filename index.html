@@ -1,212 +1,100 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎄 Sorteo Navidad - Alex</title>
-
-<style>
-:root{
- --bg:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
- --glass:rgba(0,0,0,.85);
- --gold:#ffcc00;
- --ok:#00ff88;
-}
-*{box-sizing:border-box}
-body{
- margin:0;padding:20px 10px;
- font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
- background:var(--bg);color:#fff;
- display:flex;flex-direction:column;align-items:center;
-}
-h1{margin:0 0 15px;color:var(--gold);font-family:'Georgia',serif;text-shadow:0 2px 4px rgba(0,0,0,0.5)}
-
-/* Grid de resumen */
-.summary{
- display:grid;grid-template-columns:repeat(3,1fr);
- gap:8px;width:100%;max-width:600px;margin-bottom:20px
-}
-.card{
- background:var(--glass);border-radius:10px;
- padding:10px;text-align:center;border:1px solid rgba(255,255,255,.1)
-}
-.card span{font-size:.7rem;color:#aaa;text-transform:uppercase}
-.card strong{font-size:1.1rem;display:block;margin-top:5px}
-
-/* Tabla */
-.table-wrap{
- width:100%;max-width:600px;
- background:var(--glass);border-radius:12px;
- overflow:hidden;border:1px solid rgba(255,255,255,.1)
-}
-table{width:100%;border-collapse:collapse;font-size:.9rem}
-th{padding:12px 10px;font-size:.7rem;color:var(--gold);background:rgba(255,255,255,.05);text-transform:uppercase;text-align:left}
-td{padding:12px 10px;border-bottom:1px solid rgba(255,255,255,.05)}
-tr:last-child td{border:none}
-
-/* Badges y estados */
-.badge{
- padding:4px 8px;border-radius:12px;
- font-size:.65rem;font-weight:bold;display:inline-block;white-space:nowrap;
-}
-.won{background:var(--ok);color:#003300;box-shadow:0 0 10px var(--ok)}
-.pend{background:rgba(255,255,255,.1);color:#999}
-
-#status{margin-top:20px;font-size:.75rem;color:#888;font-family:monospace}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071827">
+  <title>Mis décimos · Navidad 2026</title>
+  <meta name="description" content="Dashboard personal del Sorteo Extraordinario de Navidad 2026">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
 </head>
-
 <body>
-
-<h1>🎄 Sorteo Navidad</h1>
-
-<div class="summary">
- <div class="card"><span>Jugado</span><strong id="spent">0€</strong></div>
- <div class="card" style="border-color:var(--gold)"><span>Ganado</span><strong id="won" style="color:var(--gold)">0€</strong></div>
- <div class="card"><span>Balance</span><strong id="bal">0€</strong></div>
-</div>
-
-<div class="table-wrap">
-<table>
-<thead>
-<tr><th>Nº</th><th>Jugado</th><th>Premio</th><th style="text-align:right">Total</th></tr>
-</thead>
-<tbody id="list"></tbody>
-</table>
-</div>
-
-<div id="status">Iniciando sistema...</div>
-
-<script>
-// ================= CONFIG =================
-// Usamos proxies CORS para evitar bloqueos del navegador
-const APIS = [
- 'https://cors.isomorphic-git.org/https://api.elpais.com/ws/LoteriaNavidadPremiados?n=',
- 'https://api.allorigins.win/raw?url=https://api.elpais.com/ws/LoteriaNavidadPremiados?n='
-];
-
-// REINTEGRO MANUAL: Pon aquí el número si lo sabes (ej: 2)
-const TERMINACION_GORDO = 2; 
-
-const misDecimos = [
- {numero:43434,jugado:20},
- {numero:79822,jugado:20},
- {numero:86148,jugado:20},
- {numero:43061,jugado:80},
- {numero:44034,jugado:20},
- {numero:56935,jugado:20},
- {numero:52143,jugado:20},
- {numero:51877,jugado:20},
- {numero:96852,jugado:20},
- {numero:95223,jugado:10}
-];
-
-// ================= HELPERS =================
-function tipoPremio(p, esReintegro){
- if(p>=400000) return 'EL GORDO';
- if(p>=125000) return '2º PREMIO';
- if(p>=50000)  return '3º PREMIO';
- if(p>=20000)  return '4º PREMIO';
- if(p>=6000)   return '5º PREMIO';
- if(p>=1000)   return 'PEDREA';
- if(p>=100)    return 'CENTENA';
- if(esReintegro || p===20) return 'REINTEGRO';
- return '';
-}
-
-async function fetchPremio(num){
- for(const api of APIS){
-  try{
-   const ctrl = new AbortController();
-   setTimeout(()=>ctrl.abort(), 4000); // 4s timeout
-   
-   // 1. Pedimos TEXTO, no JSON directo (para evitar errores de formato)
-   const r = await fetch(api+num, {signal:ctrl.signal});
-   let text = await r.text();
-   
-   // 2. Limpiamos la basura que mete El País (busqueda=...)
-   text = text.replace('busqueda=', '').replace('premios=', '');
-   
-   // 3. Ahora sí parseamos
-   const data = JSON.parse(text);
-   
-   // Si error=0, devolvemos el premio
-   return parseInt(data?.premio) || 0;
-   
-  }catch(e){
-   console.log(`Fallo en proxy con ${num}`, e);
-   // Si falla, el bucle intentará el siguiente proxy
-  }
- }
- return 0; // Si todos fallan, asumimos 0 temporalmente
-}
-
-// ================= LÓGICA PRINCIPAL =================
-async function checkLottery(){
- let totalJugado=0, totalGanado=0;
- const tbody=document.getElementById('list');
- 
- // No borramos la tabla entera para evitar parpadeos, construimos en memoria
- let newHTML = '';
-
- for(let i=0; i<misDecimos.length; i++){
-  const d = misDecimos[i];
-  const numStr = d.numero.toString().padStart(5,'0');
-  const lastDigit = parseInt(numStr.slice(-1));
-
-  // Indicador de progreso visual
-  document.getElementById('status').innerText = `Consultando ${numStr} (${i+1}/${misDecimos.length})...`;
-
-  // Fetch API
-  let premioPorDecimo = await fetchPremio(numStr);
-
-  // Lógica de Reintegro de Seguridad (Por si la API va lenta)
-  // Si la API dice 0, pero coincide con el Gordo, forzamos 20€
-  let esReintegroManual = false;
-  if(premioPorDecimo === 0 && lastDigit === TERMINACION_GORDO){
-    premioPorDecimo = 20;
-    esReintegroManual = true;
-  }
-
-  // Cálculos
-  const ganado = (premioPorDecimo/20) * d.jugado;
-  totalJugado += d.jugado;
-  totalGanado += ganado;
-
-  const win = ganado > 0;
-  
-  // Construcción de la fila
-  newHTML += `
-   <tr style="${win?'background:rgba(255,215,0,.15)':''}">
-    <td style="font-family:monospace;font-size:1.1em;color:${win?'var(--gold)':'#fff'}">${numStr}</td>
-    <td>${d.jugado}€</td>
-    <td><span class="badge ${win?'won':'pend'}">
-      ${win ? tipoPremio(premioPorDecimo, esReintegroManual) : '—'}
-    </span></td>
-    <td style="text-align:right;font-weight:bold;color:${win?'var(--ok)':'#666'}">
-      ${win ? ganado.toLocaleString()+'€' : '-'}
-    </td>
-   </tr>`;
- }
-
- // Renderizado final
- tbody.innerHTML = newHTML;
-
- // Totales
- spent.innerText = totalJugado + '€';
- won.innerText = totalGanado.toLocaleString() + '€';
-
- const balance = totalGanado - totalJugado;
- bal.innerText = (balance>=0?'+':'') + balance.toLocaleString() + '€';
- bal.style.color = balance>=0 ? 'var(--gold)' : '#ff6666';
-
- document.getElementById('status').innerText = '🟢 Sistema sincronizado: ' + new Date().toLocaleTimeString();
-}
-
-// Arranque
-checkLottery();
-// Refresco automático cada 60s
-setInterval(checkLottery, 60000);
-</script>
+  <div class="winter" aria-hidden="true"></div>
+  <div class="snow" id="snow" aria-hidden="true"></div>
+  <div class="garland" id="garland" aria-hidden="true"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Inicio"><span aria-hidden="true">❄</span> Mis décimos</a>
+      <a class="official" href="https://www.loteriasyapuestas.es/es/navidad/comprobar" target="_blank" rel="noopener noreferrer">Comprobar en SELAE ↗</a>
+    </header>
+    <section class="hero">
+      <p class="date">22 de diciembre de 2026</p>
+      <h1>Navidad <em>2026</em></h1>
+      <p class="intro">Mis números del Sorteo Extraordinario de Navidad</p>
+      <div class="live" role="status"><span class="dot" id="status-dot"></span><span id="draw-status">Esperando al sorteo</span></div>
+    </section>
+    <section class="summary" aria-label="Resumen de participaciones">
+      <article class="metric">
+        <span class="metric-label">Total jugado</span>
+        <strong id="spent">0,00 €</strong><small id="count">0 participaciones</small>
+      </article>
+      <article class="metric won">
+        <span class="metric-label">Premios conocidos</span>
+        <strong id="won">—</strong><small id="won-note">Pendiente de comprobación</small>
+      </article>
+      <article class="metric">
+        <span class="metric-label" id="balance-label">Balance</span>
+        <strong id="balance">—</strong><small>Importes brutos, antes de impuestos</small>
+      </article>
+    </section>
+    <section class="portfolio" aria-labelledby="portfolio-title">
+      <div class="section-head">
+        <div><h2 id="portfolio-title">Mis décimos</h2><p id="sync-label" class="muted" aria-live="polite">Aún sin consultar</p></div>
+        <div class="actions">
+          <button type="button" class="button secondary" id="refresh" title="Actualizar resultados">↻ <span>Actualizar</span></button>
+          <button type="button" class="button primary" id="add">+ Añadir número</button>
+        </div>
+      </div>
+      <div class="tickets" id="tickets"></div>
+      <div class="empty" id="empty">
+        <span aria-hidden="true" class="empty-icon">✦</span>
+        <h3>Aún no hay números guardados</h3>
+        <p>Añade tus décimos o participaciones para empezar a seguir el sorteo.</p>
+        <button type="button" class="button primary" id="empty-add">Añadir mi primer número</button>
+      </div>
+      <div class="bottom-actions">
+        <button type="button" class="button secondary" id="share">Copiar enlace con mis números</button>
+        <button type="button" class="button secondary" id="export">Exportar</button>
+        <button type="button" class="button secondary" id="import-btn">Importar</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="privacy">Los números e importes se guardan en este navegador. El enlace con tus números incluye tus datos en su fragmento: compártelo solo contigo o con personas de confianza.</p>
+    </section>
+    <footer>Resultados automáticos de El País cuando estén disponibles. Verifica los premios con el listado oficial de SELAE. <span>¡Feliz Navidad!</span></footer>
+  </main>
+  <dialog id="ticket-dialog">
+    <form id="ticket-form">
+      <div class="dialog-head"><h2 id="ticket-title">Añadir número</h2><button class="close" type="button" data-close="ticket-dialog" aria-label="Cerrar">×</button></div>
+      <label for="number">Número de cinco cifras</label>
+      <input id="number" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" placeholder="00000" required>
+      <label for="amount">Importe jugado (€)</label>
+      <input id="amount" type="number" min="0.01" max="100000" step="0.01" value="20.00" required>
+      <label for="label">Nombre o referencia (opcional)</label>
+      <input id="label" maxlength="60" placeholder="Ej. Familia">
+      <p class="form-note" id="ticket-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="delete-ticket" hidden>Eliminar</button><button type="submit" class="button primary">Guardar</button></div>
+    </form>
+  </dialog>
+  <dialog id="manual-dialog">
+    <form id="manual-form">
+      <div class="dialog-head"><h2>Registrar premio manual</h2><button class="close" type="button" data-close="manual-dialog" aria-label="Cerrar">×</button></div>
+      <p id="manual-number"></p>
+      <p class="muted">Introduce el importe bruto del premio de un décimo de 20 €, tras comprobarlo en SELAE. Si no tiene premio, puedes indicar 0 €.</p>
+      <label for="manual-amount">Premio por décimo (€)</label>
+      <input id="manual-amount" type="number" min="0" max="1000000" step="0.01" required>
+      <p class="form-note" id="manual-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="clear-manual">Quitar anotación</button><button type="submit" class="button primary">Guardar premio</button></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <template id="ticket-template">
+    <article class="ticket">
+      <div class="ticket-top"><span class="ticket-ref"></span><span class="state"></span></div>
+      <div class="ticket-number"></div>
+      <div class="ticket-details"><div><small>Jugado</small><strong class="ticket-stake"></strong></div><div><small>Premio bruto</small><strong class="ticket-prize"></strong></div></div>
+      <div class="ticket-bottom"><small class="ticket-source"></small><div><button type="button" class="ticket-action manual">Anotar</button><button type="button" class="ticket-action edit">Editar</button></div></div>
+    </article>
+  </template>
 </body>
 </html>

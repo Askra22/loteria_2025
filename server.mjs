@@ -13,10 +13,10 @@ const staticFiles = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
-  ["/assets/winter.webp", ["assets/winter.webp", "image/webp"]],
+  ["/assets/winter.png", ["assets/winter.png", "image/png"]],
 ]);
 
-export function createLotteryServer({ provider = fetchElPais, clock = Date.now } = {}) {
+export function createLotteryHandler({ provider = fetchElPais, clock = Date.now } = {}) {
   const cache = new Map();
   const inFlight = new Map();
   const queue = [];
@@ -61,7 +61,7 @@ export function createLotteryServer({ provider = fetchElPais, clock = Date.now }
     response.end(JSON.stringify(data));
   }
 
-  return http.createServer(async (request, response) => {
+  return async (request, response) => {
     try {
       if (request.method !== "GET") return json(response, 405, { error: "Método no permitido" });
       const url = new URL(request.url, "http://localhost");
@@ -96,7 +96,11 @@ export function createLotteryServer({ provider = fetchElPais, clock = Date.now }
     } catch {
       json(response, 500, { error: "Error interno" });
     }
-  });
+  };
+}
+
+export function createLotteryServer(options) {
+  return http.createServer(createLotteryHandler(options));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
