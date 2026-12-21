@@ -1,166 +1,321 @@
-const $ = id => document.getElementById(id);
-const STORE = "navidad-2026-v1";
-const DRAW = "2026-12-22";
-const MAX = 40;
-const money = new Intl.NumberFormat("es-ES", {style:"currency",currency:"EUR"});
-const eur = cents => money.format(cents / 100);
-const defaults = () => ({tickets:[],manual:{},last:{}});
-const validNumber = n => typeof n === "string" && /^\d{5}$/.test(n);
-const validCents = v => Number.isSafeInteger(v) && v > 0 && v <= 10_000_000;
-const validManual = v => Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000;
-const uid = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
-let data = defaults();
-let automatic = new Map();
-let busy = false, timer, toastTimer, editingId = null, manualNumber = null;
+import {DRAW_DATE as DRAW,DRAW_START,SLOTS,validNumber,normalizeMajors,createCommunityClient,checkSnapshot,majorMeta,majorAwards,awardTotal,mergeMajors,makeSimulation} from "./lottery-data.js";
 
-function validateTickets(list) {
-  if (!Array.isArray(list) || list.length > MAX) throw new Error("La configuración debe contener como máximo 40 participaciones.");
-  return list.map(item => {
-    if (!item || !validNumber(item.number) || !validCents(item.cents) ||
-      (item.label != null && typeof item.label !== "string")) throw new Error("Hay una participación inválida.");
-    return {id:uid(),number:item.number,cents:item.cents,label:(item.label || "").slice(0,60)};
+const $=id=>document.getElementById(id);
+const STORE="navidad-2026-v1"; // No cambiar: mantiene las participaciones de la versión anterior.
+const MAX=40;
+const money=new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
+const eur=cents=>money.format(Math.round(cents)/100);
+const defaults=()=>({tickets:[],manual:{},last:{},majorManual:{},lastMajor:null,prefs:{filter:"all",sort:"added"}});
+const validCents=v=>Number.isSafeInteger(v)&&v>0&&v<=10_000_000;
+const validManual=v=>Number.isSafeInteger(v)&&v>=0&&v<=100_000_000;
+const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
+const feed=createCommunityClient();
+let data=defaults(),automatic=new Map(),majorState={state:"pending",status:0,majors:{},source:"Calendario"};
+let busy=false,refreshAgain=false,timer,toastTimer,editingId=null,manualNumber=null;
+let nextRefresh=0,simulation=null,sourceStatus=0,readyBaseline=false,baseline=new Map(),sound=false,soundContext;
+function validateTickets(list){
+  if(!Array.isArray(list)||list.length>MAX)throw new Error("La configuración debe contener como máximo 40 participaciones.");
+  return list.map(item=>{
+    if(!item||!validNumber(item.number)||!validCents(item.cents)||(item.label!=null&&typeof item.label!=="string"))throw new Error("Hay una participación inválida.");
+    return {id:uid(),number:item.number,cents:item.cents,label:(item.label||"").slice(0,60)};
   });
 }
-function validResult(r, number) {
-  return r && r.number === number && ["prize","no_prize","no_prize_yet"].includes(r.state) &&
-    Number.isFinite(r.prizePerTicket) && r.prizePerTicket >= 0 &&
-    typeof r.updatedAt === "string" && Date.parse(r.updatedAt) >= Date.parse("2026-12-22T00:00:00+01:00");
+function validResult(r,number){
+  const ms=Date.parse(r?.updatedAt||"");
+  return r&&r.number===number&&["prize","no_prize","no_prize_yet"].includes(r.state)&&Number.isFinite(r.prizePerTicket)&&r.prizePerTicket>=0&&Number.isFinite(ms)&&ms>=DRAW_START&&ms<=Date.now()+120000;
 }
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE) || "null");
-  if (saved) {
-    data.tickets = validateTickets(saved.tickets);
-    for(const n of Object.keys(saved.manual || {})) if(validNumber(n) && validManual(saved.manual[n])) data.manual[n] = saved.manual[n];
-    for(const n of Object.keys(saved.last || {})) if(validNumber(n) && validResult(saved.last[n],n)) {
-      data.last[n] = saved.last[n];
-      automatic.set(n,{...saved.last[n],stale:true,provisional:true});
+function validSummary(meta){
+  if(!meta||!["ready","pending","unavailable"].includes(meta.state))return null;
+  if(meta.state!=="ready")return {...meta,majors:{}};
+  const ms=Date.parse(meta.updatedAt||"");
+  if(!Number.isInteger(meta.status)||meta.status<1||meta.status>4||!Number.isFinite(ms)||ms<DRAW_START||ms>Date.now()+120000)return null;
+  try{return {...meta,majors:normalizeMajors(meta.majors)};}catch{return null;}
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(STORE)||"null");
+  if(saved){
+    data.tickets=validateTickets(saved.tickets);
+    for(const n of Object.keys(saved.manual||{}))if(validNumber(n)&&validManual(saved.manual[n]))data.manual[n]=saved.manual[n];
+    for(const n of Object.keys(saved.last||{}))if(validNumber(n)&&validResult(saved.last[n],n)){
+      data.last[n]=saved.last[n];automatic.set(n,{...saved.last[n],stale:true,provisional:true});
     }
+    try{data.majorManual=normalizeMajors(saved.majorManual||{});}catch{/* Datos manuales anteriores inválidos. */}
+    const prev=validSummary(saved.lastMajor);
+    if(prev?.state==="ready"){data.lastMajor=prev;majorState={...prev,stale:true};sourceStatus=prev.status||0;}
+    if(["all","winners","pending","no-prize"].includes(saved.prefs?.filter))data.prefs.filter=saved.prefs.filter;
+    if(["added","prize","number"].includes(saved.prefs?.sort))data.prefs.sort=saved.prefs.sort;
   }
-} catch { data = defaults(); }
-
-function toast(message) {
-  $("toast").textContent=message;
-  $("toast").hidden=false;
-  clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>{$("toast").hidden=true;},3800);
+}catch{data=defaults();}
+function toast(message){
+  $("toast").textContent=message;$("toast").hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$("toast").hidden=true;},4200);
 }
-function save() {
-  try { localStorage.setItem(STORE,JSON.stringify(data)); }
-  catch { toast("No se ha podido guardar en este navegador. Exporta tus números para conservarlos."); }
+function save(){
+  try{localStorage.setItem(STORE,JSON.stringify(data));}
+  catch{toast("No se ha podido guardar. Exporta tus números para conservarlos.");}
 }
-function amountToCents(value, allowZero=false) {
-  if (!/^\d+(?:\.\d{1,2})?$/.test(String(value))) return null;
-  const n = Math.round(Number(value)*100);
-  return (allowZero ? validManual(n) : validCents(n)) ? n : null;
+function amountToCents(value,allowZero=false){
+  if(!/^\d+(?:\.\d{1,2})?$/.test(String(value)))return null;
+  const n=Math.round(Number(value)*100);
+  return (allowZero?validManual(n):validCents(n))?n:null;
 }
-function effective(number) {
-  if (Object.hasOwn(data.manual,number)) return {number,state:data.manual[number] > 0 ? "prize" : "no_prize",prizePerTicket:data.manual[number]/100,source:"Anotación manual",manual:true,provisional:true};
-  return automatic.get(number) || {number,state:"pending",prizePerTicket:null,source:"Sin consultar"};
+function currentMajors(){
+  return simulation?{numbers:simulation.majors,origins:{},conflicts:[]}:mergeMajors(majorState.majors,data.majorManual);
 }
-function prizeCents(ticket, result) {
-  return typeof result.prizePerTicket === "number" && Number.isFinite(result.prizePerTicket)
-    ? Math.round(result.prizePerTicket * ticket.cents / 20) : null;
+function effective(number){
+  if(simulation)return simulation.results.find(r=>r.number===number)||{number,state:"no_prize_yet",prizePerTicket:0,source:"Simulación",provisional:true,simulation:true};
+  if(Object.hasOwn(data.manual,number))return {number,state:data.manual[number]>0?"prize":"no_prize",prizePerTicket:data.manual[number]/100,source:"Anotación manual",manual:true,provisional:true};
+  const auto=automatic.get(number)||{number,state:"pending",prizePerTicket:null,source:"Sin consultar"};
+  const merged=currentMajors();
+  const awards=majorAwards(number,merged.numbers),minimum=awardTotal(awards);
+  if(minimum>0&&((auto.prizePerTicket===null)||(auto.prizePerTicket<minimum&&(auto.provisional||auto.stale)))){
+    const hasManual=Object.values(merged.origins).includes("manual");
+    return {number,state:"prize",prizePerTicket:minimum,source:hasManual?"Principales anotados":"Principales publicados",provisional:true,estimated:true,awards};
+  }
+  return auto;
 }
-function stateLabel(result) {
-  let label = "Pendiente", color = "";
-  if(result.state === "prize"){label="Premiado";color="good";}
-  else if(result.state === "no_prize"){label="Sin premio";}
-  else if(result.state === "no_prize_yet"){label="Sin premio aún";}
-  else if(result.state === "unavailable"){label="Sin conexión";color="bad";}
+function prizeCents(ticket,result){
+  return typeof result.prizePerTicket==="number"&&Number.isFinite(result.prizePerTicket)?Math.round(result.prizePerTicket*ticket.cents/20):null;
+}
+function stateLabel(result){
+  let label="Pendiente",color="";
+  if(result.state==="prize"){label="Premiado";color="good";}
+  else if(result.state==="no_prize")label="Sin premio";
+  else if(result.state==="no_prize_yet")label="Sin premio aún";
+  else if(result.state==="unavailable"){label="Sin conexión";color="bad";}
   if(result.stale){label=result.state==="prize"?"Premio anterior":"Dato anterior";color=result.state==="prize"?"good":"bad";}
   if(result.manual){label=result.prizePerTicket>0?"Premio manual":"Sin premio manual";color="manual-state";}
+  if(result.estimated){label="Mínimo previsto";color="manual-state";}
   return {label,color};
 }
-function render() {
-  const results = data.tickets.map(ticket=>({ticket,result:effective(ticket.number)}));
-  const spent = data.tickets.reduce((acc,t)=>acc+t.cents,0);
-  let known=0, total=0, winners=0, provisional=false, manual=false;
-  const fragment = document.createDocumentFragment();
-  for(const {ticket,result} of results){
-    const prize = prizeCents(ticket,result);
+function prizeType(number,result){
+  if(!(result.prizePerTicket>0))return "";
+  if(result.manual)return "Premio anotado manualmente";
+  const merged=currentMajors();
+  const awards=result.awards||majorAwards(number,merged.numbers);
+  const known=awardTotal(awards);
+  if(known>result.prizePerTicket)return "Importe de la fuente · contrastar";
+  const names=[...new Set(awards.map(a=>a.label))];
+  const remainder=result.prizePerTicket-known;
+  if(!result.simulation&&!result.estimated&&remainder>0){
+    if(remainder===100&&Object.keys(merged.numbers).length===13&&!Object.values(merged.origins).includes("manual")&&!result.stale)names.push("posible pedrea");
+    else if(names.length)names.push("otros premios");
+  }
+  return names.length?names.join(" + "):"Premio sin desglose · verificar";
+}
+function renderMajors(){
+  const major=currentMajors(),numbers=major.numbers,participations=new Set(data.tickets.map(t=>t.number));
+  const groups=[1,2,3,4,5];
+  const fragment=document.createDocumentFragment();
+  for(const g of groups){
+    const slots=SLOTS.filter(s=>s.group===g);
+    const box=document.createElement("div");box.className="major-group"+(g<=3?" top":"");
+    const name=document.createElement("span");name.className="major-name";name.textContent=g===4?"Cuartos":g===5?"Quintos":slots[0].label;
+    const amount=document.createElement("span");amount.className="major-amount";amount.textContent=eur(slots[0].amount*100).replace(",00","")+" / décimo";
+    const values=document.createElement("div");values.className="major-values";
+    for(const slot of slots){
+      const number=numbers[slot.key],chip=document.createElement("span");chip.className="major-value";
+      chip.textContent=number||"-----";
+      if(number)chip.classList.add("drawn");
+      if(participations.has(number))chip.classList.add("match");
+      if(major.origins[slot.key]==="manual")chip.classList.add("manual-major");
+      chip.title=slot.label+(number?": "+number:" pendiente")+(major.origins[slot.key]==="manual"?" · anotación manual":"");
+      values.append(chip);
+    }
+    box.append(name,amount,values);fragment.append(box);
+  }
+  $("major-list").replaceChildren(fragment);
+  $("major-count").textContent=Object.keys(numbers).length+"/13";
+  let note=simulation?"Simulación ficticia":majorState.state==="ready"?(majorState.source||"Fuente de resultados")+(majorState.stale?" · datos anteriores":""):"Pendiente de publicación";
+  if(!simulation&&majorState.state==="pending"&&majorState.source&&majorState.source!=="Calendario")note=majorState.source+" · "+(Date.now()<DRAW_START?"preparada para 2026":"aún sin publicación");
+  if(Object.values(major.origins).includes("manual"))note+=" · incluye anotaciones";
+  if(major.conflicts.length)note+=" · discrepancias manuales: "+major.conflicts.join(", ")+" (prevalece la fuente automática)";
+  if(numbers.numero1)note+=" · Reintegro: "+numbers.numero1.slice(-1);
+  $("major-source").textContent=note;
+}
+function render(){
+  const rows=data.tickets.map((ticket,index)=>({ticket,result:effective(ticket.number),index}));
+  const spent=rows.reduce((acc,row)=>acc+row.ticket.cents,0);
+  let known=0,total=0,winners=0,provisional=false,manual=false,estimate=false;
+  for(const {ticket,result} of rows){
+    const prize=prizeCents(ticket,result);
     if(prize!==null){known++;total+=prize;if(prize>0)winners++;}
     if(result.provisional||result.stale)provisional=true;
     if(result.manual)manual=true;
-    const node=$("ticket-template").content.firstElementChild.cloneNode(true);
-    const status=stateLabel(result);
-    node.classList.toggle("is-prize",prize>0);
+    if(result.estimated)estimate=true;
+  }
+  const filter=$("filter").value,order=$("sort-order").value;
+  const displayed=rows.filter(({ticket,result})=>{
+    const amount=prizeCents(ticket,result);
+    return filter==="all"||(filter==="winners"&&amount>0)||(filter==="pending"&&(amount===null||result.state==="no_prize_yet"))||(filter==="no-prize"&&amount===0&&result.state==="no_prize");
+  });
+  if(order==="prize")displayed.sort((a,b)=>(prizeCents(b.ticket,b.result)??-1)-(prizeCents(a.ticket,a.result)??-1)||a.index-b.index);
+  if(order==="number")displayed.sort((a,b)=>a.ticket.number.localeCompare(b.ticket.number)||a.index-b.index);
+  const fragment=document.createDocumentFragment();
+  for(const {ticket,result} of displayed){
+    const prize=prizeCents(ticket,result);
+    const node=$("ticket-template").content.firstElementChild.cloneNode(true),status=stateLabel(result);
+    node.classList.toggle("is-prize",prize>0);node.classList.toggle("is-estimate",!!result.estimated);
     node.querySelector(".ticket-ref").textContent=ticket.label||"Participación";
     const chip=node.querySelector(".state");chip.textContent=status.label;if(status.color)chip.classList.add(status.color);
     node.querySelector(".ticket-number").textContent=ticket.number;
     node.querySelector(".ticket-stake").textContent=eur(ticket.cents);
-    node.querySelector(".ticket-prize").textContent=prize===null?"—":eur(prize);
+    node.querySelector(".ticket-prize").textContent=prize===null?"—":(result.estimated?"≥ ":"")+eur(prize);
+    node.querySelector(".ticket-type").textContent=prizeType(ticket.number,result);
     let source=result.source||"Sin consultar";
-    if(result.stale)source+=" · sin actualizar";
-    else if(result.provisional&&!result.manual&&prize!==null)source+=" · provisional";
+    if(result.stale)source+=" · sin actualizar";else if(result.estimated)source+=" · mínimo";else if(result.provisional&&!result.manual&&prize!==null)source+=" · provisional";
     node.querySelector(".ticket-source").textContent=source;
-    node.querySelector(".manual").setAttribute("aria-label","Anotar premio del "+ticket.number);
-    node.querySelector(".edit").setAttribute("aria-label","Editar participación del "+ticket.number);
-    node.querySelector(".manual").addEventListener("click",()=>openManual(ticket.number));
-    node.querySelector(".edit").addEventListener("click",()=>openTicket(ticket.id));
+    const edit=node.querySelector(".edit"),manualButton=node.querySelector(".manual");
+    edit.setAttribute("aria-label","Editar participación del "+ticket.number);
+    manualButton.setAttribute("aria-label","Anotar premio del "+ticket.number);
+    edit.disabled=!!simulation;manualButton.disabled=!!simulation;
+    edit.addEventListener("click",()=>openTicket(ticket.id));manualButton.addEventListener("click",()=>openManual(ticket.number));
     fragment.append(node);
   }
   $("tickets").replaceChildren(fragment);
   $("empty").hidden=data.tickets.length>0;
+  $("filter-empty").hidden=!data.tickets.length||displayed.length>0;
   $("spent").textContent=eur(spent);
-  $("count").textContent=data.tickets.length+" "+(data.tickets.length===1?"participación":"participaciones");
-  $("won").textContent=known?eur(total):"—";
-  $("won-note").textContent=known?(winners+" premiada"+(winners===1?"":"s")+" · "+known+"/"+results.length+" consultadas"+(manual?" · manual":"")):"Pendiente de comprobación";
+  $("count").textContent=rows.length+" "+(rows.length===1?"participación":"participaciones");
+  $("won").textContent=known?(estimate?"≥ ":"")+eur(total):"—";
+  $("won-note").textContent=known?(winners+" premiada"+(winners===1?"":"s")+" · "+known+"/"+rows.length+" con datos"+(estimate?" · mínimo":manual?" · manual":"")):"Pendiente de comprobación";
   $("balance-label").textContent=provisional?"Balance provisional":"Balance";
-  $("balance").textContent=results.length&&known===results.length?eur(total-spent):"—";
-  $("balance").style.color=results.length&&known===results.length&&total-spent>0?"#a8e8b3":"";
+  $("balance").textContent=rows.length&&known===rows.length&&!estimate?eur(total-spent):"—";
+  $("balance").style.color=rows.length&&known===rows.length&&!estimate&&total-spent>0?"#a8e8b3":"";
+  $("recovered").textContent=known&&spent?((estimate||known<rows.length?"≥ ":"")+new Intl.NumberFormat("es-ES",{maximumFractionDigits:1}).format(total/spent*100)+" %"):"—";
+  $("recovered-note").textContent=estimate||known<rows.length&&known?"Mínimo con datos disponibles":provisional&&known?"Provisional · bruto":"Sobre el importe jugado";
+  renderMajors();
 }
-function setStatus(text, color="") {
-  $("draw-status").textContent=text;
-  $("status-dot").className="dot"+(color?" "+color:"");
-}
-function setSync(text) {$("sync-label").textContent=text;}
+function setStatus(text,color=""){$("draw-status").textContent=text;$("status-dot").className="dot"+(color?" "+color:"");}
+function setSync(text){$("sync-label").textContent=text;}
 function time(value){return new Date(value).toLocaleTimeString("es-ES",{timeZone:"Europe/Madrid",hour:"2-digit",minute:"2-digit",second:"2-digit"});}
-async function refresh(force=false) {
-  clearTimeout(timer);
-  if(busy)return;
-  if(!data.tickets.length){
-    setStatus(new Date().toISOString().slice(0,10)<DRAW?"Esperando al sorteo":"Añade tus números");
-    setSync("Añade al menos un número para consultar");
-    render();return;
+function duration(ms){
+  const sec=Math.max(0,Math.floor(ms/1000));
+  return [Math.floor(sec/3600),Math.floor(sec%3600/60),sec%60].map(n=>String(n).padStart(2,"0")).join(":");
+}
+function tickClock(){
+  const now=Date.now();
+  if(simulation){
+    $("clock-label").textContent="Reloj de simulación";
+    $("draw-clock").textContent=simulation.status===4?"Finalizado":"00:42:18";
+    $("poll-clock").textContent="Consultas reales pausadas";
+  }else if(now<DRAW_START){
+    $("clock-label").textContent="Cuenta atrás · inicio previsto 09:00 h (Madrid)";
+    $("draw-clock").textContent=duration(DRAW_START-now);
+    $("poll-clock").textContent=busy?"Consultando…":nextRefresh?"Próxima actualización en "+Math.max(0,Math.ceil((nextRefresh-now)/1000))+" s":"";
+  }else{
+    $("clock-label").textContent=sourceStatus>=3?"Lista de resultados disponible":sourceStatus===2?"Pendiente de verificación oficial":"Desde el inicio previsto · hora de Madrid";
+    $("draw-clock").textContent=sourceStatus>=2?"Resultados publicados":duration(now-DRAW_START);
+    $("poll-clock").textContent=busy?"Consultando…":nextRefresh?"Próxima actualización en "+Math.max(0,Math.ceil((nextRefresh-now)/1000))+" s":"";
   }
-  if(document.hidden&&!force){timer=setTimeout(refresh,60000);return;}
+}
+function schedule(){
+  clearTimeout(timer);
+  if(simulation)return;
+  nextRefresh=Date.now()+60000;timer=setTimeout(()=>refresh(),60000);tickClock();
+}
+function acceptSummary(raw){
+  const summary=validSummary(raw);
+  if(summary?.state==="ready"){
+    if(data.lastMajor&&(summary.status<data.lastMajor.status||Date.parse(summary.updatedAt)<Date.parse(data.lastMajor.updatedAt))){
+      majorState={...data.lastMajor,stale:true};sourceStatus=data.lastMajor.status;return;
+    }
+    if(!summary.stale)data.lastMajor=summary;
+    majorState=summary;sourceStatus=summary.status;
+  }else if(data.lastMajor){
+    majorState={...data.lastMajor,stale:true};
+  }else{
+    majorState=summary||{state:"unavailable",majors:{},source:"Sin conexión"};
+    sourceStatus=0;
+  }
+}
+function updateResults(numbers,returned){
+  let errors=0,pending=0,complete=0;
+  const map=new Map(returned.map(r=>[r.number,r]));
+  for(const n of numbers){
+    let r=map.get(n);
+    const old=data.last[n];
+    if(old&&validResult(r,n)&&(Date.parse(r.updatedAt)<Date.parse(old.updatedAt)||Number(r.prizePerTicket)<Number(old.prizePerTicket)||(!old.provisional&&r.provisional)))r={...old,stale:true,provisional:true};
+    if(validResult(r,n)){
+      if(!r.stale)data.last[n]=r;
+      automatic.set(n,r);
+      if(r.stale)errors++;else if(!r.provisional)complete++;
+    }else if(r?.state==="pending"&&!data.last[n]){automatic.set(n,r);pending++;}
+    else{
+      errors++;automatic.set(n,data.last[n]?{...data.last[n],stale:true,provisional:true}:{number:n,state:"unavailable",prizePerTicket:null,source:"Sin conexión",provisional:true});
+    }
+  }
+  return {errors,pending,complete};
+}
+function updateCelebration(numbers){
+  let newPrize=false;
+  for(const n of numbers){
+    const result=effective(n);
+    if(!result.stale&&!result.manual&&!result.estimated&&typeof result.prizePerTicket==="number"){
+      const old=baseline.get(n)||0;
+      if(readyBaseline&&result.prizePerTicket>old)newPrize=true;
+      baseline.set(n,Math.max(old,result.prizePerTicket));
+    }
+  }
+  if(readyBaseline&&newPrize)celebrate();
+  if(["ready","pending"].includes(majorState.state))readyBaseline=true;
+}
+async function refresh(force=false){
+  if(simulation)return;
+  if(busy){if(force)refreshAgain=true;return;}
+  clearTimeout(timer);
+  if(document.hidden&&!force){schedule();return;}
   busy=true;$("refresh").disabled=true;
   const numbers=[...new Set(data.tickets.map(t=>t.number))];
-  setSync("Consultando "+numbers.length+" número"+(numbers.length===1?"":"s")+"…");
+  setSync("Consultando fuente de resultados…");tickClock();
   try{
-    const response=await fetch("/api/check?"+new URLSearchParams({numbers:numbers.join(",")}),{cache:"no-store",signal:AbortSignal.timeout(150000)});
-    if(!response.ok)throw new Error("HTTP "+response.status);
-    const payload=await response.json();
-    if(payload.drawDate!==DRAW||!Array.isArray(payload.results))throw new Error("Respuesta inválida");
-    const returned=new Map(payload.results.map(r=>[r.number,r]));
-    let errors=0, pending=0, complete=0;
-    for(const n of numbers){
-      const r=returned.get(n);
-      if(validResult(r,n)){
-        if(!r.stale)data.last[n]=r;
-        automatic.set(n,r);
-        if(r.stale)errors++;else if(!r.provisional)complete++;
-      }else if(r?.state==="pending"&&!data.last[n]){automatic.set(n,r);pending++;}
-      else{
-        errors++;
-        automatic.set(n,data.last[n]?{...data.last[n],stale:true,provisional:true}:{number:n,state:"unavailable",prizePerTicket:null,source:"El País",provisional:true});
-      }
+    let response,via="JSON público";
+    try{
+      const snapshot=await feed.snapshot({force});
+      response={drawDate:DRAW,serverTime:new Date().toISOString(),results:checkSnapshot(snapshot,numbers),summary:majorMeta(snapshot)};
+    }catch(error){
+      if(location.hostname.endsWith(".github.io"))throw error;
+      via="Servidor";
+      const r=await fetch("./api/check?"+new URLSearchParams({numbers:numbers.join(","),summary:"1"}),{cache:"no-store",signal:AbortSignal.timeout(150000)});
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      response=await r.json();
     }
-    save();
-    if(errors){setStatus("Fuente no disponible"+(errors<numbers.length?" del todo":""),"error");setSync("Última consulta: "+time(payload.serverTime)+" · "+errors+" sin actualizar");}
-    else if(pending===numbers.length){setStatus("Esperando al sorteo");setSync("Última consulta: "+time(payload.serverTime)+" · pendiente");}
-    else if(complete===numbers.length){setStatus("Sorteo finalizado","ready");setSync("Última consulta: "+time(payload.serverTime)+" · verificar con SELAE");}
-    else{setStatus("Resultados provisionales","ready");setSync("Última consulta: "+time(payload.serverTime));}
-  } catch {
-    for(const n of numbers)automatic.set(n,data.last[n]?{...data.last[n],stale:true,provisional:true}:{number:n,state:"unavailable",prizePerTicket:null,source:"Sin conexión",provisional:true});
-    setStatus("No se pudo actualizar","error");
-    setSync("Consulta fallida · reintento automático");
-  } finally{
-    busy=false;$("refresh").disabled=false;render();
-    timer=setTimeout(()=>refresh(),60000);
+    if(simulation)return;
+    if(response.drawDate!==DRAW||!Array.isArray(response.results))throw new Error("Respuesta inválida");
+    acceptSummary(response.summary);
+    const stats=updateResults(numbers,response.results);
+    const label="Última consulta: "+time(response.serverTime)+" · "+via;
+    if(majorState.stale||stats.errors){
+      setStatus("Datos parciales o sin actualizar","error");
+      setSync(label+(stats.errors?" · "+stats.errors+" sin actualizar":""));
+    }else if(majorState.state==="pending"){
+      setStatus(Date.now()<DRAW_START?"Esperando al sorteo":"Esperando publicación de resultados");
+      setSync(label+" · "+(majorState.source==="Calendario"?"sin acceso a la fuente":"fuente preparada"));
+    }else if(sourceStatus===4){
+      setStatus("Resultados finales según la fuente","ready");setSync(label+" · verificar con SELAE");
+    }else if(sourceStatus>=3){
+      setStatus("Lista oficial disponible","ready");setSync(label+" · pendiente de contrastar");
+    }else if(sourceStatus===2){
+      setStatus("Principales publicados · provisional","ready");setSync(label);
+    }else if(majorState.state==="ready"||stats.complete>0){
+      setStatus("Resultados provisionales","ready");setSync(label);
+    }else{
+      setStatus("Sin datos de la fuente","error");setSync(label);
+    }
+    updateCelebration(numbers);save();
+  }catch{
+    if(!simulation){
+      acceptSummary(null);updateResults(numbers,[]);
+      setStatus(Date.now()<DRAW_START?"Esperando al sorteo · fuente sin conexión":"Fuente no disponible","error");setSync("No se pudo consultar · reintento automático");
+    }
+  }finally{
+    busy=false;$("refresh").disabled=!!simulation;
+    if(simulation)showSimulation();else{render();if(refreshAgain){refreshAgain=false;refresh(true);}else schedule();}
   }
 }
+
 function openTicket(id=null){
+  if(simulation)return;
   editingId=id;
   const existing=data.tickets.find(t=>t.id===id);
   $("ticket-title").textContent=existing?"Editar participación":"Añadir número";
@@ -186,6 +341,7 @@ $("delete-ticket").addEventListener("click",()=>{
   save();$("ticket-dialog").close();render();refresh(true);
 });
 function openManual(number){
+  if(simulation)return;
   manualNumber=number;
   $("manual-number").textContent="Número "+number;
   $("manual-amount").value=Object.hasOwn(data.manual,number)?(data.manual[number]/100).toFixed(2):"";
@@ -214,7 +370,7 @@ function importPortfolio(raw){
   if(imported.drawDate!==DRAW)throw new Error("La configuración no corresponde a Navidad 2026.");
   const tickets=validateTickets(imported.tickets);
   if(data.tickets.length&&!confirm("¿Sustituir tus participaciones actuales por las importadas?"))return false;
-  data=defaults();data.tickets=tickets;automatic.clear();save();render();return true;
+  const prefs=data.prefs;data=defaults();data.prefs=prefs;data.tickets=tickets;automatic.clear();majorState={state:"pending",status:0,majors:{},source:"Calendario"};sourceStatus=0;baseline.clear();readyBaseline=false;save();render();return true;
 }
 $("share").addEventListener("click",async()=>{
   if(!data.tickets.length){toast("Añade tus números antes de copiar el enlace.");return;}
@@ -239,7 +395,103 @@ if(location.hash.startsWith("#cartera=")){
   catch{toast("El enlace de participaciones no es válido.");}
   history.replaceState(null,"",location.pathname+location.search);
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!busy)refresh();});
+
+
+function openMajors(){
+  if(simulation)return;
+  const container=$("major-inputs");container.replaceChildren();
+  for(const slot of SLOTS){
+    const label=document.createElement("label"),input=document.createElement("input");
+    const auto=majorState.majors?.[slot.key];
+    input.name=slot.key;input.inputMode="numeric";input.pattern="[0-9]{5}";input.maxLength=5;input.placeholder="-----";input.autocomplete="off";
+    input.value=auto||data.majorManual[slot.key]||"";input.disabled=!!auto;
+    label.textContent=slot.label+(slot.group>=4?" "+(Number(slot.key.slice(6))-(slot.group===4?3:5)):"")+(auto?" · auto":"");
+    label.append(input);container.append(label);
+  }
+  $("major-error").textContent="";$("major-dialog").showModal();
+}
+$("major-edit").addEventListener("click",openMajors);
+$("major-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  const entries={};
+  try{
+    for(const input of $("major-inputs").querySelectorAll("input")){
+      if(input.disabled||!input.value.trim())continue;
+      if(!validNumber(input.value.trim()))throw new Error("Introduce números de cinco cifras.");
+      entries[input.name]=input.value.trim();
+    }
+    normalizeMajors({...majorState.majors,...entries});
+    data.majorManual=entries;save();$("major-dialog").close();render();toast("Premios principales anotados · provisionales");
+  }catch(error){$("major-error").textContent=error.message;}
+});
+const simulationControls=["refresh","add","empty-add","major-edit","share","export","import-btn"];
+function showSimulation(){
+  $("simulation-banner").hidden=false;
+  $("simulate").disabled=true;
+  $("sim-step").disabled=simulation.stage>=2;
+  for(const id of simulationControls)$(id).disabled=true;
+  setStatus(simulation.stage>=2?"Simulación finalizada":"Simulación en curso","ready");
+  setSync("Datos ficticios · no se guardan ni sustituyen resultados reales");
+  render();tickClock();
+}
+function simulateStage(stage){
+  simulation={...makeSimulation(data.tickets.map(t=>t.number),stage),stage};
+  clearTimeout(timer);nextRefresh=0;showSimulation();celebrate();
+}
+$("simulate").addEventListener("click",()=>{
+  if(!data.tickets.length){toast("Añade al menos una participación para ver la simulación.");return;}
+  simulateStage(1);
+});
+$("sim-step").addEventListener("click",()=>{if(simulation)simulateStage(2);});
+$("sim-exit").addEventListener("click",()=>{
+  simulation=null;$("simulation-banner").hidden=true;$("simulate").disabled=false;
+  for(const id of simulationControls)$(id).disabled=false;
+  $("refresh").disabled=busy;
+  $("filter").value=data.prefs.filter;$("sort-order").value=data.prefs.sort;
+  setStatus("Regresando a los resultados reales");setSync("Consultando fuente de resultados…");render();tickClock();refresh(true);
+});
+const colors=["#e8bc5c","#fbf1c8","#d23a54","#289b73","#69bfff"];
+function celebrate(){
+  const fragment=document.createDocumentFragment();
+  for(let i=0;i<48;i++){
+    const piece=document.createElement("i");piece.className="confetti-piece";
+    piece.style.setProperty("--x",Math.random()*100+"%");piece.style.setProperty("--dx",(Math.random()*160-80)+"px");piece.style.setProperty("--delay",Math.random()*.5+"s");piece.style.setProperty("--color",colors[i%colors.length]);fragment.append(piece);
+  }
+  const container=$("confetti");container.replaceChildren(fragment);
+  setTimeout(()=>container.replaceChildren(),2600);
+  if(sound&&soundContext?.state==="running"){
+    const t=soundContext.currentTime;
+    [523.25,659.25,783.99,1046.5].forEach((frequency,i)=>{
+      const osc=soundContext.createOscillator(),gain=soundContext.createGain(),start=t+i*.105;
+      osc.type="sine";osc.frequency.value=frequency;
+      gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.065,start+.035);gain.gain.exponentialRampToValueAtTime(.0001,start+.48);
+      osc.connect(gain);gain.connect(soundContext.destination);osc.start(start);osc.stop(start+.5);
+    });
+  }
+}
+$("sound-toggle").addEventListener("click",async()=>{
+  if(!sound){
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)throw new Error("Audio no disponible");
+      soundContext ||= new Audio();await soundContext.resume();sound=true;
+    }catch{toast("Sonido no disponible en este navegador.");return;}
+  }else sound=false;
+  $("sound-toggle").textContent="Sonido: "+(sound?"sí":"no");$("sound-toggle").setAttribute("aria-pressed",String(sound));
+});
+$("fullscreen").addEventListener("click",async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+    else toast("La pantalla completa no está disponible en este navegador.");
+  }catch{toast("No se pudo activar la pantalla completa.");}
+});
+document.addEventListener("fullscreenchange",()=>{$("fullscreen").textContent=document.fullscreenElement?"Salir de pantalla completa":"Pantalla completa";});
+for(const [id,key] of [["filter","filter"],["sort-order","sort"]]){
+  $(id).value=data.prefs[key];
+  $(id).addEventListener("change",()=>{if(!simulation){data.prefs[key]=$(id).value;save();}render();});
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!busy&&!simulation)refresh();});
 
 const bulbColors=["#ff5555","#5bdd88","#ffd36b","#4aa7ff","#f58de9"];
 for(let i=0;i<42;i++){
@@ -250,4 +502,5 @@ for(let i=0;i<35;i++){
   const snow=document.createElement("i");snow.className="flake";
   snow.style.setProperty("--x",((i*37.7)%100)+"%");snow.style.setProperty("--size",(2+i%4)+"px");snow.style.setProperty("--opacity",String(.2+(i%6)*.1));snow.style.setProperty("--time",(12+i%14)+"s");snow.style.setProperty("--delay",(-i*.94)+"s");$("snow").append(snow);
 }
-render();refresh();
+
+render();tickClock();setInterval(tickClock,1000);refresh();

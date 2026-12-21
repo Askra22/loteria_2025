@@ -1,10 +1,10 @@
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { fetchElPais, normalizeNumber } from "./src/elpais.mjs";
+import { fetchElPais, fetchElPaisSummary, normalizeNumber } from "./src/elpais.mjs";
+import { createCommunityClient, checkSnapshot, majorMeta, DRAW_START } from "./lottery-data.js";
 
 const DRAW_DATE = "2026-12-22";
-const DRAW_START = Date.parse("2026-12-22T00:00:00+01:00");
 const CACHE_MS = 60_000;
 const FAILURE_CACHE_MS = 30_000;
 
@@ -12,11 +12,12 @@ const staticFiles = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+  ["/lottery-data.js", ["lottery-data.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/assets/winter.png", ["assets/winter.png", "image/png"]],
 ]);
 
-export function createLotteryHandler({ provider = fetchElPais, clock = Date.now } = {}) {
+export function createLotteryHandler({ provider = fetchElPais, clock = Date.now, feed = provider === fetchElPais ? createCommunityClient({clock}) : null, summaryProvider = provider === fetchElPais ? fetchElPaisSummary : null } = {}) {
   const cache = new Map();
   const inFlight = new Map();
   const queue = [];
@@ -56,6 +57,45 @@ export function createLotteryHandler({ provider = fetchElPais, clock = Date.now 
     return job;
   }
 
+  let lastSummary=null, summaryAt=0, summaryJob=null;
+  async function legacySummary(){
+    if(!summaryProvider)return {state:"unavailable",majors:{},source:"El País"};
+    if(lastSummary&&clock()-summaryAt<60000)return lastSummary;
+    if(summaryJob)return summaryJob;
+    summaryJob=summaryProvider().then(value=>{
+      if(value.state==="unavailable"&&lastSummary?.state==="ready")lastSummary={...lastSummary,stale:true};
+      else lastSummary=value;
+      summaryAt=clock();return lastSummary;
+    }).catch(()=>({state:"unavailable",majors:{},source:"El País"})).finally(()=>{summaryJob=null;});
+    return summaryJob;
+  }
+  async function liveChecks(numbers){
+    if(clock()<DRAW_START){
+      const results=await Promise.all(numbers.map(check));
+      return {results,summary:{state:"pending",status:0,majors:{},source:"Calendario",updatedAt:null}};
+    }
+    if(feed){
+      try{
+        const snapshot=await feed.snapshot();
+        if(snapshot.state==="ready"||snapshot.state==="pending"){
+          return {results:checkSnapshot(snapshot,numbers),summary:majorMeta(snapshot)};
+        }
+      }catch{/* La fuente independiente puede fallar. Intentar el adaptador antiguo. */}
+    }
+    const summaryPromise=legacySummary();
+    // Una primera comprobación detecta caídas generales y evita 40 peticiones fallidas.
+    const first=numbers.length?await check(numbers[0]):null;
+    let rest=[];
+    if(first?.state==="unavailable"&&!first.stale){
+      rest=numbers.slice(1).map(number=>{
+        const old=cache.get(number)?.lastValid;
+        return old?{...old,stale:true,provisional:true}:{number,state:"unavailable",prizePerTicket:null,source:"El País",provisional:true};
+      });
+    }else rest=await Promise.all(numbers.slice(1).map(check));
+    const summary=await summaryPromise;
+    return {results:first?[first,...rest]:[],summary};
+  }
+
   function json(response, status, data) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     response.end(JSON.stringify(data));
@@ -70,14 +110,14 @@ export function createLotteryHandler({ provider = fetchElPais, clock = Date.now 
       }
       if (url.pathname === "/api/check") {
         const input = url.searchParams.get("numbers") || "";
-        const rawNumbers = input.split(",");
-        if (rawNumbers.length > 40 || !rawNumbers.every(n => /^\d{5}$/.test(n))) {
+        const rawNumbers = input ? input.split(",") : [];
+        if ((!rawNumbers.length && url.searchParams.get("summary") !== "1") || rawNumbers.length > 40 || !rawNumbers.every(n => /^\d{5}$/.test(n))) {
           return json(response, 400, { error: "Indica entre 1 y 40 números de cinco cifras separados por comas" });
         }
         const numbers = [...new Set(rawNumbers.map(normalizeNumber))];
         if (inFlight.size > 80) return json(response, 503, { error: "Servidor ocupado. Reintenta más tarde." });
-        const results = await Promise.all(numbers.map(check));
-        return json(response, 200, { drawDate: DRAW_DATE, serverTime: new Date(clock()).toISOString(), results });
+        const {results,summary}=await liveChecks(numbers);
+        return json(response, 200, { drawDate: DRAW_DATE, serverTime: new Date(clock()).toISOString(), results, summary });
       }
       const asset = staticFiles.get(url.pathname);
       if (!asset) return json(response, 404, { error: "Ruta no encontrada" });

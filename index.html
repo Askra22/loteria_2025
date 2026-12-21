@@ -22,7 +22,9 @@
       <p class="date">22 de diciembre de 2026</p>
       <h1>Navidad <em>2026</em></h1>
       <p class="intro">Mis números del Sorteo Extraordinario de Navidad</p>
+      <div class="draw-clock"><span id="clock-label">Inicio previsto · 09:00 h (Madrid)</span><strong id="draw-clock">--:--:--</strong></div>
       <div class="live" role="status"><span class="dot" id="status-dot"></span><span id="draw-status">Esperando al sorteo</span></div>
+      <span class="poll-clock" id="poll-clock"></span>
     </section>
     <section class="summary" aria-label="Resumen de participaciones">
       <article class="metric">
@@ -37,7 +39,13 @@
         <span class="metric-label" id="balance-label">Balance</span>
         <strong id="balance">—</strong><small>Importes brutos, antes de impuestos</small>
       </article>
+      <article class="metric"><span class="metric-label">Recuperado</span><strong id="recovered">—</strong><small id="recovered-note">Sobre el importe jugado</small></article>
     </section>
+    <section id="simulation-banner" class="simulation-banner" hidden aria-live="polite"><div><strong>SIMULACIÓN · DATOS FICTICIOS</strong><p>No se guardan premios ni se cambian tus participaciones reales.</p></div><div class="actions"><button type="button" class="button secondary" id="sim-step">Avanzar simulación</button><button type="button" class="button primary" id="sim-exit">Salir de simulación</button></div></section>
+    <details class="major-panel" open id="major-panel">
+      <summary><span class="major-title">Premios principales</span><span class="major-count" id="major-count">0/13</span></summary>
+      <div class="major-body"><div id="major-list" class="major-grid" aria-label="Premios principales"></div><div class="major-footer"><p class="muted" id="major-source">Pendiente de resultados</p><button id="major-edit" type="button" class="button secondary">Anotar principales</button></div></div>
+    </details>
     <section class="portfolio" aria-labelledby="portfolio-title">
       <div class="section-head">
         <div><h2 id="portfolio-title">Mis décimos</h2><p id="sync-label" class="muted" aria-live="polite">Aún sin consultar</p></div>
@@ -46,7 +54,8 @@
           <button type="button" class="button primary" id="add">+ Añadir número</button>
         </div>
       </div>
-      <div class="tickets" id="tickets"></div>
+      <div class="ticket-toolbar"><div class="filters"><label for="filter">Mostrar</label><select id="filter"><option value="all">Todos</option><option value="winners">Premiados</option><option value="pending">Pendientes</option><option value="no-prize">Sin premio</option></select><label for="sort-order">Orden</label><select id="sort-order"><option value="added">Añadidos</option><option value="prize">Premiados primero</option><option value="number">Por número</option></select></div><div class="tools"><button id="simulate" type="button" class="button secondary">Simular</button><button id="sound-toggle" type="button" class="button secondary" aria-pressed="false">Sonido: no</button><button id="fullscreen" type="button" class="button secondary">Pantalla completa</button></div></div>
+      <div class="tickets" id="tickets"></div><p id="filter-empty" class="muted filter-empty" hidden>No hay participaciones con este filtro.</p>
       <div class="empty" id="empty">
         <span aria-hidden="true" class="empty-icon">✦</span>
         <h3>Aún no hay números guardados</h3>
@@ -61,7 +70,7 @@
       </div>
       <p class="privacy">Los números e importes se guardan en este navegador. El enlace con tus números incluye tus datos en su fragmento: compártelo solo contigo o con personas de confianza.</p>
     </section>
-    <footer>Resultados automáticos de El País cuando estén disponibles. Verifica los premios con el listado oficial de SELAE. <span>¡Feliz Navidad!</span></footer>
+    <footer>Resultados informativos: RTVE vía el JSON de Pablo Clemente; El País como respaldo cuando esté disponible. Contrasta los premios con SELAE. <span>¡Feliz Navidad!</span></footer>
   </main>
   <dialog id="ticket-dialog">
     <form id="ticket-form">
@@ -87,13 +96,15 @@
       <div class="dialog-actions"><button type="button" class="button secondary" id="clear-manual">Quitar anotación</button><button type="submit" class="button primary">Guardar premio</button></div>
     </form>
   </dialog>
+  <dialog id="major-dialog"><form id="major-form"><div class="dialog-head"><h2>Anotar premios principales</h2><button class="close" type="button" data-close="major-dialog" aria-label="Cerrar">×</button></div><p class="muted">Solo introduce premios ya anunciados. Los resultados automáticos válidos prevalecen; el cálculo de derivados es un mínimo provisional y no incluye pedreas desconocidas.</p><div id="major-inputs" class="major-inputs"></div><p id="major-error" class="form-note" role="alert"></p><div class="dialog-actions"><button type="submit" class="button primary">Guardar principales</button></div></form></dialog>
+  <div id="confetti" class="confetti" aria-hidden="true"></div>
   <div class="toast" id="toast" role="status" hidden></div>
   <template id="ticket-template">
     <article class="ticket">
       <div class="ticket-top"><span class="ticket-ref"></span><span class="state"></span></div>
       <div class="ticket-number"></div>
       <div class="ticket-details"><div><small>Jugado</small><strong class="ticket-stake"></strong></div><div><small>Premio bruto</small><strong class="ticket-prize"></strong></div></div>
-      <div class="ticket-bottom"><small class="ticket-source"></small><div><button type="button" class="ticket-action manual">Anotar</button><button type="button" class="ticket-action edit">Editar</button></div></div>
+      <p class="ticket-type"></p><div class="ticket-bottom"><small class="ticket-source"></small><div><button type="button" class="ticket-action manual">Anotar</button><button type="button" class="ticket-action edit">Editar</button></div></div>
     </article>
   </template>
 </body>
