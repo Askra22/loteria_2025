@@ -129,11 +129,11 @@ export function checkSnapshot(snapshot,numbers){
     if(snapshot.state==="pending")return {number,state:"pending",prizePerTicket:null,source:snapshot.source,provisional:true,updatedAt:null};
     const amount=snapshot.prizes[number]||0;
     const final=snapshot.status===4&&!snapshot.stale;
-    return {number,state:amount>0?"prize":final?"no_prize":"no_prize_yet",prizePerTicket:amount,source:snapshot.source,provisional:!final,status:snapshot.status,updatedAt:snapshot.updatedAt,stale:!!snapshot.stale};
+    return {number,state:amount>0?"prize":final?"no_prize":"no_prize_yet",prizePerTicket:amount,source:snapshot.source,estimated:!!snapshot.pending?.includes(number),provisional:!final,status:snapshot.status,updatedAt:snapshot.updatedAt,stale:!!snapshot.stale};
   });
 }
 export function majorMeta(snapshot){
-  return {state:snapshot.state,status:snapshot.status,majors:snapshot.majors,source:snapshot.source,updatedAt:snapshot.updatedAt,stale:!!snapshot.stale};
+  return {state:snapshot.state,status:snapshot.status,majors:snapshot.majors,source:snapshot.source,updatedAt:snapshot.updatedAt,stale:!!snapshot.stale,delayed:!!snapshot.delayed,entries:Object.keys(snapshot.prizes||{}).length};
 }
 // Programa SELAE Navidad 2026: premios por décimo, no por serie.
 export function majorAwards(number,majors){
@@ -188,4 +188,49 @@ export function makeSimulation(numbers,stage=1){
     return {number,state:price>0?"prize":final?"no_prize":"no_prize_yet",prizePerTicket:price,source:"Simulación",provisional:!final,simulation:true,awards};
   });
   return {majors,results,status:final?4:1};
+}
+
+export function parseDirect(payload,now=Date.now()){
+  if(payload?.year!==DRAW_YEAR||payload.status!==1||!payload.prizes||!payload.majors||
+      !Number.isSafeInteger(payload.maxAge)||payload.maxAge<0)throw new Error("Formato de RTVE inválido");
+  const state={year:DRAW_YEAR,status:1,error:0};
+  const snapshot=validateSnapshot({...state,drawDate:DRAW_ISO,timezone:"Europe/Madrid"},
+    {...payload.majors,...state,timestamp:payload.timestamp},
+    {...payload.prizes,year:DRAW_YEAR,status:1},state,now);
+  return {...snapshot,source:"RTVE · 20 tramos",maxAge:payload.maxAge,pending:(payload.pending||[]).map(asNumber)};
+}
+export function selectLive(candidates, previous, now){
+  const valid=candidates.filter(s=>s?.state==="ready"&&!s.stale);
+  if(previous?.state==="ready")valid.push({...previous,stale:true});
+  if(!valid.length)return candidates.find(s=>s?.state==="ready")||candidates.find(s=>s?.state==="pending");
+  // Un fichero más reciente con menos números puede ser una caché parcial.
+  const score=s=>Object.values(s.prizes).reduce((a,b)=>a+b,0);
+  valid.sort((a,b)=>b.status-a.status||score(b)-score(a)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt)||Number(!!a.stale)-Number(!!b.stale));
+  const chosen=valid[0];
+  const delay=Math.max(0,now-Date.parse(chosen.updatedAt))+(chosen.maxAge||0)*1000;
+  return {...chosen,delayed:chosen.status===1&&delay>300000};
+}
+export function createLiveClient({fetchImpl=fetch,clock=Date.now,backup=createCommunityClient({fetchImpl,clock})}={}){
+  let previous,lastBackup=0,reserve=null;
+  const url="https://raw.githubusercontent.com/Askra22/loteria_2025/resultados-2026/directo.json";
+  async function direct(){
+    const res=await fetchImpl(url+"?v="+Math.floor(clock()/30000),{cache:"no-store",signal:AbortSignal.timeout(6000)});
+    if(!res.ok)throw new Error("RTVE HTTP "+res.status);
+    return parseDirect(await res.json(),clock());
+  }
+  return {async snapshot({force=false}={}){
+    const now=clock();
+    if(now<DRAW_START||now>DRAW_START+7*3600000)return backup.snapshot({force});
+    const fresh=await direct().catch(()=>null);
+    const candidates=[fresh];
+    if(!fresh||force||!lastBackup||now-lastBackup>=120000||now-Date.parse(fresh.updatedAt)>180000){
+      lastBackup=now;
+      reserve=await backup.snapshot({force}).catch(()=>null);
+    }
+    if(reserve)candidates.push(reserve);
+    const result=selectLive(candidates,previous,clock());
+    if(!result)throw new Error("No hay datos válidos");
+    if(!result.stale)previous=result;
+    return result;
+  }};
 }

@@ -122,3 +122,28 @@ test("admite pedreas antes de los principales y conserva el cero provisional",()
   assert.throws(()=>validateSnapshot(current(1),early,{year:"2026",status:"1"},legacy(1),now));
   assert.throws(()=>validateSnapshot(current(1),early,{...map,year:"2025"},legacy(1),now));
 });
+
+import {parseDirect,selectLive,createLiveClient} from "../lottery-data.js";
+const directo={year:2026,status:1,timestamp:now/1000,maxAge:8,majors:{numero6:46081,numero7:80438},pending:[80438],prizes:{"46081":60000,"80438":60000,"3334":1000}};
+test("RTVE: dos quintos y pedrea, uno pendiente del tramo",()=>{
+  const s=parseDirect(directo,now),r=checkSnapshot(s,["46081","80438","03334"]);
+  assert.deepEqual(r.map(x=>x.prizePerTicket),[6000,6000,100]);
+  assert.equal(r[1].estimated,true);
+  assert.equal(r[0].estimated,false);
+  assert.throws(()=>parseDirect({...directo,year:2025},now));
+  assert.throws(()=>parseDirect({...directo,prizes:{"46081":1000}},now));
+});
+test("no pierde premios si un servidor ofrece una lista incompleta posterior",()=>{
+  const full=parseDirect(directo,now);
+  const partial=parseDirect({...directo,timestamp:now/1000+60,prizes:{"46081":60000,"80438":60000}},now+60000);
+  assert.equal(selectLive([partial],full,now+60000).stale,true);
+  assert.equal(selectLive([full],null,now+300000).delayed,true);
+});
+test("cambia al respaldo si no puede cargar el directo",async()=>{
+  const c=createLiveClient({clock:()=>now,fetchImpl:async()=>{throw Error("offline")},backup:{snapshot:async()=>snapshot()}});
+  assert.equal((await c.snapshot()).prizes["12345"],400000);
+});
+test("la consulta del listado no envía participaciones",async()=>{
+  const c=createLiveClient({clock:()=>now,fetchImpl:async url=>{assert.match(url,/directo.json\?v=\d+$/);return Response.json(directo)},backup:{snapshot:async()=>{throw Error("offline")}}});
+  assert.equal((await c.snapshot()).prizes["03334"],100);
+});

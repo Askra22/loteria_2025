@@ -1,4 +1,4 @@
-import {DRAW_DATE as DRAW,DRAW_START,SLOTS,validNumber,normalizeMajors,createCommunityClient,checkSnapshot,majorMeta,majorAwards,awardTotal,mergeMajors,makeSimulation} from "./lottery-data.js?v=20261222a";
+import {DRAW_DATE as DRAW,DRAW_START,SLOTS,validNumber,normalizeMajors,createLiveClient,checkSnapshot,majorMeta,majorAwards,awardTotal,mergeMajors,makeSimulation} from "./lottery-data.js?v=20261222b";
 
 const $=id=>document.getElementById(id);
 const STORE="navidad-2026-v1"; // No cambiar: mantiene las participaciones de la versión anterior.
@@ -9,7 +9,7 @@ const defaults=()=>({tickets:[],manual:{},last:{},majorManual:{},lastMajor:null,
 const validCents=v=>Number.isSafeInteger(v)&&v>0&&v<=10_000_000;
 const validManual=v=>Number.isSafeInteger(v)&&v>=0&&v<=100_000_000;
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
-const feed=createCommunityClient();
+const feed=createLiveClient();
 let data=defaults(),automatic=new Map(),majorState={state:"pending",status:0,majors:{},source:"Calendario"};
 let busy=false,refreshAgain=false,timer,toastTimer,editingId=null,manualNumber=null;
 let nextRefresh=0,simulation=null,sourceStatus=0,readyBaseline=false,baseline=new Map(),sound=false,soundContext;
@@ -212,7 +212,8 @@ function tickClock(){
 function schedule(){
   clearTimeout(timer);
   if(simulation)return;
-  nextRefresh=Date.now()+60000;timer=setTimeout(()=>refresh(),60000);tickClock();
+  const interval=Date.now()>=DRAW_START&&sourceStatus<2?30000:60000;
+  nextRefresh=Date.now()+interval;timer=setTimeout(()=>refresh(),interval);tickClock();
 }
 function acceptSummary(raw){
   const summary=validSummary(raw);
@@ -272,6 +273,7 @@ async function refresh(force=false){
     let response,via="JSON público";
     try{
       const snapshot=await feed.snapshot({force});
+      via=snapshot.source;
       response={drawDate:DRAW,serverTime:new Date().toISOString(),results:checkSnapshot(snapshot,numbers),summary:majorMeta(snapshot)};
     }catch(error){
       if(location.hostname.endsWith(".github.io"))throw error;
@@ -284,10 +286,12 @@ async function refresh(force=false){
     if(response.drawDate!==DRAW||!Array.isArray(response.results))throw new Error("Respuesta inválida");
     acceptSummary(response.summary);
     const stats=updateResults(numbers,response.results);
-    const label="Consulta: "+time(response.serverTime)+" · "+via+(majorState.updatedAt?" · Datos de las "+time(majorState.updatedAt):"");
+    const label="Consulta: "+time(response.serverTime)+" · "+via+(majorState.updatedAt?" · Último cambio: "+time(majorState.updatedAt)+(majorState.entries?" · "+majorState.entries+" números con premio":""):"");
     if(majorState.stale||stats.errors){
       setStatus("Datos parciales o sin actualizar","error");
       setSync(label+(stats.errors?" · "+stats.errors+" sin actualizar":""));
+    }else if(majorState.delayed){
+      setStatus("Datos provisionales · posible retraso de más de 5 min","error");setSync(label);
     }else if(majorState.state==="pending"){
       setStatus(Date.now()<DRAW_START?"Esperando al sorteo":"Esperando publicación de resultados");
       setSync(label+" · "+(majorState.source==="Calendario"?"sin acceso a la fuente":"fuente preparada"));
