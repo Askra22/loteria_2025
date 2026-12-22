@@ -1,0 +1,17 @@
+name: Navidad 2026 - entrada RTVE
+on:
+  push:
+    branches: [develop/2026]
+    paths: ['.github/workflows/navidad-directo.yml']
+permissions: {}
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validar acceso al listado de premios y CORS
+        run: |
+          curl -fsSL --max-time 20 -H 'Origin: https://askra22.github.io' -D cabeceras https://www.rtve.es/loterias/loteria-navidad/Loteria_45000.shtml -o lista
+          grep -iE '^(date|access-control-allow-origin|last-modified|age|cache-control):' cabeceras || true
+          grep -Eo 'viewLoteria2026|millares|46\.?081' lista | sort | uniq -c
+          grep -q millares lista
