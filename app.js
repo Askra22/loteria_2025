@@ -1,4 +1,4 @@
-import {DRAW_DATE as DRAW,DRAW_START,SLOTS,validNumber,normalizeMajors,createCommunityClient,checkSnapshot,majorMeta,majorAwards,awardTotal,mergeMajors,makeSimulation} from "./lottery-data.js";
+import {DRAW_DATE as DRAW,DRAW_START,SLOTS,validNumber,normalizeMajors,createCommunityClient,checkSnapshot,majorMeta,majorAwards,awardTotal,mergeMajors,makeSimulation} from "./lottery-data.js?v=20261222a";
 
 const $=id=>document.getElementById(id);
 const STORE="navidad-2026-v1"; // No cambiar: mantiene las participaciones de la versión anterior.
@@ -284,7 +284,7 @@ async function refresh(force=false){
     if(response.drawDate!==DRAW||!Array.isArray(response.results))throw new Error("Respuesta inválida");
     acceptSummary(response.summary);
     const stats=updateResults(numbers,response.results);
-    const label="Última consulta: "+time(response.serverTime)+" · "+via;
+    const label="Consulta: "+time(response.serverTime)+" · "+via+(majorState.updatedAt?" · Datos de las "+time(majorState.updatedAt):"");
     if(majorState.stale||stats.errors){
       setStatus("Datos parciales o sin actualizar","error");
       setSync(label+(stats.errors?" · "+stats.errors+" sin actualizar":""));

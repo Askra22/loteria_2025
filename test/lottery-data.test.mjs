@@ -109,3 +109,16 @@ test("resultado final se exige completo, contrastado y con fondo oficial",()=>{
   assert.equal(checkSnapshot(full,["00001"])[0].state,"no_prize");
   assert.equal(checkSnapshot(full,["00001"])[0].provisional,false);
 });
+
+test("admite pedreas antes de los principales y conserva el cero provisional",()=>{
+  const early=summary(1,Object.fromEntries(SLOTS.map(s=>[s.key,-1])));
+  const map={year:"2026",status:"1","3334":"1000"};
+  const live=validateSnapshot(current(1),early,map,legacy(1),now);
+  assert.deepEqual(live.majors,{});
+  const [winner,other]=checkSnapshot(live,["03334","00123"]);
+  assert.equal(winner.prizePerTicket,100);
+  assert.equal(other.state,"no_prize_yet");
+  assert.equal(other.provisional,true);
+  assert.throws(()=>validateSnapshot(current(1),early,{year:"2026",status:"1"},legacy(1),now));
+  assert.throws(()=>validateSnapshot(current(1),early,{...map,year:"2025"},legacy(1),now));
+});

@@ -58,7 +58,8 @@ export function validateSnapshot(current,summary,numbers,legacyStatus,now=Date.n
   const ms=integer(summary.timestamp)*1000;
   if(ms<DRAW_START||ms>now+120000||ms>=Date.parse("2027-01-01T00:00:00+01:00"))throw new Error("Timestamp de otra temporada");
   const majors=normalizeMajors(summary,{allowMissing:status<3});
-  if(!Object.keys(majors).length)throw new Error("Resumen aún sin premios");
+  // Las pedreas pueden publicarse antes del primer premio principal.
+  if(status!==1&&!Object.keys(majors).length)throw new Error("Resumen incompleto");
   const prizes={};
   let sum=0;
   for(const [key,value] of Object.entries(numbers)){
