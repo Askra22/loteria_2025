@@ -2,16 +2,28 @@ name: Navidad 2026 - entrada RTVE
 on:
   push:
     branches: [develop/2026]
-    paths: ['.github/workflows/navidad-directo.yml']
-permissions: {}
+    paths: ['.github/workflows/navidad-directo.yml', 'scripts/rtve.py']
+permissions:
+  contents: write
+concurrency:
+  group: navidad-directo-2026
+  cancel-in-progress: true
 jobs:
-  comprobar:
+  actualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 355
     steps:
-      - name: Validar acceso al listado de premios y CORS
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: resultados-2026
+          path: feed
+      - name: Preparar lector
         run: |
-          curl -fsSL --max-time 20 -H 'Origin: https://askra22.github.io' -D cabeceras https://www.rtve.es/loterias/loteria-navidad/Loteria_45000.shtml -o lista
-          grep -iE '^(date|access-control-allow-origin|last-modified|age|cache-control):' cabeceras || true
-          grep -Eo 'viewLoteria2026|millares|46\.?081' lista | sort | uniq -c
-          grep -q millares lista
+          python -m pip install --quiet beautifulsoup4==4.13.4
+          git -C feed config user.name "github-actions[bot]"
+          git -C feed config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Consultar los 20 tramos hasta las 15:30 de Madrid
+        run: python -u scripts/rtve.py
