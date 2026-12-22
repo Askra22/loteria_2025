@@ -70,16 +70,23 @@ def collect():
     prizes = {k:v for part,_ in parts[1:] for k,v in part.items()}
     require(prizes and sum(prizes.values())<=14000000,"invalid prize fund")
     require(len(set(majors.values()))==len(majors),"duplicate major")
+    # RTVE publishes the main panel and range tables asynchronously.
+    # Preserve the advertised minimum, never add it twice to a listed total.
+    pending = []
     for key,n in majors.items():
-        require(prizes.get(str(n),0)>=MINIMUM[int(key[6:])-1],f"pending major {key}")
+        minimum = MINIMUM[int(key[6:])-1]
+        if prizes.get(str(n),0) < minimum:
+            pending.append(n)
+            prizes[str(n)] = minimum
+    require(sum(prizes.values())<=14000000,"invalid adjusted fund")
     age = max(a for _,a in parts)
     print("ranges=20 entries=",len(prizes),"majors=",majors,"maxAge=",age,flush=True)
     old = json.loads(OUT.read_text()) if OUT.exists() else {}
     require(all(prizes.get(k,0)>=v for k,v in old.get("prizes",{}).items()),"incomplete range, keeping previous")
     require(all(majors.get(k)==v for k,v in old.get("majors",{}).items()),"summary regression")
-    if prizes==old.get("prizes") and majors==old.get("majors"):
+    if prizes==old.get("prizes") and majors==old.get("majors") and pending==old.get("pending"):
         return
-    OUT.write_text(json.dumps(dict(year=2026,status=1,timestamp=int(time.time()),maxAge=age,majors=majors,prizes=prizes),sort_keys=True,indent=1)+"\n")
+    OUT.write_text(json.dumps(dict(year=2026,status=1,timestamp=int(time.time()),maxAge=age,pending=pending,majors=majors,prizes=prizes),sort_keys=True,indent=1)+"\n")
     subprocess.run(["git","add","directo.json"],cwd="feed",check=True)
     subprocess.run(["git","commit","-m","Actualizar premios públicos de RTVE"],cwd="feed",check=True)
 
